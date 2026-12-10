@@ -11,7 +11,7 @@ export const supabase = createClient(url || "http://localhost", key || "missing"
 
 /** Garantiza una sesión anónima. Devuelve el user id. */
 export async function ensureSession(): Promise<string> {
-  if (envMissing) throw new Error("Faltan VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY en .env. Complétalas y reinicia npm run dev.");
+  if (envMissing) throw new Error("La app no está conectada a Supabase todavía. Intenta de nuevo en un momento.");
   const { data } = await supabase.auth.getSession();
   if (data.session) return data.session.user.id;
   const { data: anon, error } = await supabase.auth.signInAnonymously();

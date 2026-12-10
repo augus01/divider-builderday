@@ -2,18 +2,30 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase, type Bill, type Item } from "../lib/supabase";
 import { money } from "../lib/format";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
-import { go, Wordmark } from "../App";
+import { go } from "../App";
+import { Brand } from "../components/Logo";
 
 type Row = { key: string; kind: "item" | "discount"; name: string; qty: number; amount: string };
 
 const toRow = (it: Item): Row => ({
   key: it.id, kind: it.kind, name: it.name, qty: it.qty, amount: String(Math.abs(it.line_total)),
 });
+/** "EL MUELLE" → "El Muelle"; lo demás queda igual. */
+const niceName = (m: string | null) =>
+  !m ? "" : m === m.toUpperCase() ? m.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : m;
 const newKey = () => Math.random().toString(36).slice(2);
 
+const BACK = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>;
+const PEN = (c: string) => <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>;
+const PLUS = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
+const CHECK = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>;
+
+/** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida. */
 export default function Review({ billId }: { billId: string }) {
   const [bill, setBill] = useState<Bill | null>(null);
+  const [title, setTitle] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
   const [totalText, setTotalText] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -28,10 +40,12 @@ export default function Review({ billId }: { billId: string }) {
       if (b.error) setError(b.error.message);
       else {
         setBill(b.data as Bill);
+        setTitle(niceName(b.data.merchant));
         setTotalText(b.data.total != null ? String(b.data.total) : "");
       }
       const list = (it.data as Item[] | null) ?? [];
-      setRows(list.length ? list.map(toRow) : [{ key: newKey(), kind: "item", name: "", qty: 1, amount: "" }]);
+      if (list.length) setRows(list.map(toRow));
+      else { const k = newKey(); setRows([{ key: k, kind: "item", name: "", qty: 1, amount: "" }]); setEditing(k); }
       setLoading(false);
     })();
   }, [billId]);
@@ -48,10 +62,15 @@ export default function Review({ billId }: { billId: string }) {
   const total = parseAmount(totalText);
   const diff = total == null ? null : total - computed;
   const ok = diff === 0 && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
+  const itemCount = rows.filter((r) => r.kind === "item").length;
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
-  const add = (kind: Row["kind"]) => setRows((rs) => [...rs, { key: newKey(), kind, name: kind === "discount" ? "Descuento" : "", qty: 1, amount: "" }]);
+  const remove = (key: string) => { setRows((rs) => rs.filter((r) => r.key !== key)); setEditing(null); };
+  const add = (kind: Row["kind"]) => {
+    const k = newKey();
+    setRows((rs) => [...rs, { key: k, kind, name: kind === "discount" ? "Descuento" : "", qty: 1, amount: "" }]);
+    setEditing(k);
+  };
 
   async function save() {
     if (!ok || total == null) return;
@@ -74,72 +93,116 @@ export default function Review({ billId }: { billId: string }) {
       );
       if (ins.error) throw ins.error;
       const upd = await supabase.from("bills")
-        .update({ total, discount_total: -discountSum, subtotal: itemsSum, status: "open" })
+        .update({ total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill?.merchant || null })
         .eq("id", billId);
       if (upd.error) throw upd.error;
-      go(`/b/${billId}`);
+      go(`/b/${billId}/qr`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
     }
   }
 
-  if (loading) return <main className="app"><div className="topbar"><Wordmark /></div><div className="row muted"><span className="spinner" /> Cargando boleta…</div></main>;
+  if (loading) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando boleta…</div></main>;
 
+  const read = bill?.parse_ok != null;
   return (
-    <main className="app">
-      <div className="topbar"><Wordmark /><span className="eyebrow">Paso 2 de 3</span></div>
+    <main className="app" style={{ paddingTop: 16 }}>
+      <header className="step-top">
+        <a href={`#/b/${billId}/boleta`} className="icon-44" aria-label="Volver a la foto">{BACK}</a>
+        <p className="eyebrow">Paso 2 de 3</p>
+      </header>
 
-      <section className="panel stack" style={{ gap: 14 }}>
-        <span className="eyebrow">{bill?.merchant ?? "Revisión"}</span>
-        <h2>{bill?.parse_ok ? "Revisa que esté todo" : bill?.parse_ok === false ? "No cuadró. Ajustemos a mano" : "Ingresa la boleta"}</h2>
-        <div className="totals" style={{ color: "var(--ink-on-panel)" }}>
-          <span className="muted">Ítems</span><span>{money(itemsSum, currency)}</span>
-          <span className="muted">Descuentos</span><span>−{money(discountSum, currency)}</span>
-          <span className="muted">Suma</span><span>{money(computed, currency)}</span>
-          <span className="muted" style={{ alignSelf: "center" }}>Total boleta</span>
-          <input className="field mono" inputMode="numeric" value={totalText} placeholder="0" aria-label="Total impreso en la boleta"
-            onChange={(e) => setTotalText(e.target.value)} style={{ width: 130, textAlign: "right", padding: "8px 10px" }} />
+      <div>
+        <h1 style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.035em" }}>{read ? "Revisa la boleta" : "Anota los gastos"}</h1>
+        <div className="row" style={{ marginTop: 14, gap: 12 }}>
+          <div className="mini-receipt" aria-hidden="true"><span /><span style={{ width: "70%" }} /><span /><span style={{ width: "80%" }} /><span /></div>
+          <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.4 }}>
+            {read
+              ? `Leímos ${itemCount} ${itemCount === 1 ? "ítem" : "ítems"}. Toca uno para corregir el nombre, la cantidad o el precio.`
+              : "Agrega cada gasto con su monto y el total que pagaron."}
+          </p>
         </div>
-        <div>
-          {ok ? <span className="chip chip-menta">Cuadra</span>
-            : diff == null ? <span className="chip chip-brasa">Falta el total</span>
-            : <span className="chip chip-brasa">{diff > 0 ? `Faltan ${money(diff, currency)}` : `Sobran ${money(-diff, currency)}`}</span>}
-        </div>
-      </section>
+      </div>
 
-      <section className="stack" style={{ gap: 4 }}>
-        <div className="item eyebrow" style={{ borderBottom: 0, paddingBottom: 2 }}>
-          <span>Cant.</span><span>Detalle</span><span style={{ textAlign: "right" }}>Monto</span><span />
+      <label className="field-label">
+        <span className="eyebrow">Nombre de la salida</span>
+        <input className="field" style={{ height: 48, borderRadius: 12 }} value={title} maxLength={60}
+          placeholder="Ej: Comida en El Muelle" onChange={(e) => setTitle(e.target.value)} />
+      </label>
+
+      <div>
+        <div className="topbar" style={{ minHeight: 0, marginBottom: 8 }}>
+          <p className="eyebrow">{read ? "Lo que leímos" : "Gastos"}</p>
+          <p className="eyebrow">{itemCount} {itemCount === 1 ? "ítem" : "ítems"}</p>
         </div>
-        <div className="items">
-          {rows.map((r) => (
-            <div key={r.key} className={`item ${r.kind}`}>
-              {r.kind === "item"
-                ? <input className="qty" inputMode="numeric" value={r.qty} aria-label="Cantidad"
-                    onChange={(e) => update(r.key, { qty: parseInt(e.target.value.replace(/\D/g, ""), 10) || 0 })} />
-                : <span className="mono" style={{ paddingLeft: 4 }}>−</span>}
-              <input className="name" value={r.name} placeholder={r.kind === "item" ? "Ítem" : "Descuento"} aria-label="Detalle"
-                onChange={(e) => update(r.key, { name: e.target.value })} />
-              <input className="amt" inputMode="numeric" value={r.amount} placeholder="0" aria-label="Monto"
-                onChange={(e) => update(r.key, { amount: e.target.value })} />
-              <button className="icon-btn" onClick={() => remove(r.key)} aria-label={`Quitar ${r.name || "fila"}`}>×</button>
-            </div>
-          ))}
+        <div className="list">
+          {rows.map((r) => {
+            const v = parseAmount(r.amount);
+            const missing = v == null || v === 0;
+            if (editing === r.key) {
+              return (
+                <div key={r.key} className="edit-row">
+                  <div className="edit-grid">
+                    {r.kind === "item"
+                      ? <label><span className="eyebrow">Cant.</span><input className="field mono" inputMode="numeric" value={r.qty || ""}
+                          onChange={(e) => update(r.key, { qty: parseInt(e.target.value.replace(/\D/g, ""), 10) || 0 })} /></label>
+                      : null}
+                    <label style={{ gridColumn: r.kind === "item" ? undefined : "1 / 3" }}><span className="eyebrow">{r.kind === "item" ? "Detalle" : "Descuento"}</span>
+                      <input className="field" autoFocus value={r.name} placeholder={r.kind === "item" ? "Ej: Lomo vetado" : "Descuento"}
+                        onChange={(e) => update(r.key, { name: e.target.value })} /></label>
+                    <label><span className="eyebrow">Monto</span><input className="field mono" inputMode="numeric" value={r.amount} placeholder="0"
+                      onChange={(e) => update(r.key, { amount: e.target.value })} /></label>
+                  </div>
+                  <div className="row" style={{ justifyContent: "space-between" }}>
+                    <button className="btn btn-ghost btn-sm" onClick={() => remove(r.key)}>Quitar</button>
+                    <button className="btn btn-primary btn-sm" onClick={() => setEditing(null)}>Listo</button>
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <button key={r.key} type="button" className={`read-row${missing ? " warn" : ""}`} onClick={() => setEditing(r.key)}
+                aria-label={`Editar ${r.name || "ítem sin nombre"}`}>
+                <span className="read-line">
+                  <span style={{ fontSize: 15, fontWeight: 500, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
+                    {r.name || "Sin nombre"}{r.qty > 1 && <span className="muted" style={{ fontWeight: 400 }}> ×{r.qty}</span>}
+                  </span>
+                  <span className="row num" style={{ gap: 10, fontSize: 15, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
+                    {missing ? "—" : `${r.kind === "discount" ? "−" : ""}${money(v, currency)}`}{PEN(missing ? "#c2370a" : "#9a9aa2")}
+                  </span>
+                </span>
+                {missing && <span className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</span>}
+              </button>
+            );
+          })}
         </div>
-        <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn btn-ghost btn-small" onClick={() => add("item")}>+ Ítem</button>
-          <button className="btn btn-ghost btn-small" onClick={() => add("discount")}>+ Descuento</button>
-          <span className="spacer" />
-          <a href={`#/b/${billId}/boleta`} className="muted" style={{ fontSize: 14 }}>Otra foto</a>
+        <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: "wrap" }}>
+          <button type="button" className="link-btn" onClick={() => add("item")}>{PLUS}Agregar un ítem que falta</button>
+          <button type="button" className="link-btn" onClick={() => add("discount")}>{PLUS}Descuento</button>
         </div>
-      </section>
+      </div>
+
+      <div className="check-box">
+        <div className="row num" style={{ gap: 6, fontSize: 13, color: "var(--ink-2)", flexWrap: "wrap" }}>
+          <span>Suma de ítems {money(computed, currency)} ·</span>
+          <label className="row" style={{ gap: 6 }}>Total impreso
+            <input className="total-input mono" inputMode="numeric" value={totalText} placeholder="0" aria-label="Total impreso en la boleta"
+              onChange={(e) => setTotalText(e.target.value)} />
+          </label>
+        </div>
+        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: ok ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
+          {ok ? <>{CHECK}Cuadra con la boleta</>
+            : diff == null ? "Falta el total impreso"
+            : diff > 0 ? `Faltan ${money(diff, currency)} para cuadrar` : `Sobran ${money(-diff, currency)}`}
+        </p>
+      </div>
 
       {error && <div className="error">{error}</div>}
 
       <div className="sticky-cta">
         <button className="btn btn-primary btn-block" onClick={save} disabled={!ok || saving}>
-          {saving && <span className="spinner" />} Abrir la mesa
+          {saving && <span className="spinner" />} Todo bien, crear la salida
         </button>
       </div>
     </main>

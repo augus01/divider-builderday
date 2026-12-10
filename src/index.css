@@ -325,3 +325,52 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
   .screen .phone { width: 234px; border-radius: 30px; }
   .screen figcaption { font-size: 15px; }
 }
+
+/* ---------- Foto de la boleta (cámara) ---------- */
+.cam { min-height: 100dvh; background: var(--panel); color: var(--on-panel); display: flex; flex-direction: column; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+.cam-top { height: 76px; padding: max(16px, env(safe-area-inset-top)) 20px 16px; display: flex; align-items: center; justify-content: space-between; }
+.cam-top h1 { font-family: var(--font-body); font-size: 16px; font-weight: 500; }
+.cam-round { width: 44px; height: 44px; border-radius: var(--r-pill); background: var(--panel-2); color: var(--on-panel); display: grid; place-items: center; }
+.cam-view { position: relative; flex: 1; min-height: 360px; max-height: 560px; background: #1c1d20; overflow: hidden; display: grid; place-items: center; }
+.cam-view img { position: absolute; inset: 20px 60px 50px; width: calc(100% - 120px); height: calc(100% - 70px); object-fit: contain; }
+.cam-frame { position: absolute; top: 20px; bottom: 50px; left: 50%; width: min(270px, calc(100% - 60px)); height: calc(100% - 70px); transform: translateX(-50%); }
+.cam-status { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: rgba(10, 10, 11, .85); font-size: 13px; white-space: nowrap; }
+.cam-error { margin: 12px 20px 0; font-size: 13px; color: var(--brasa-on-panel); text-align: center; }
+.cam-modes { margin-top: 20px; display: flex; justify-content: center; gap: 6px; }
+.cam-modes > * { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500; color: var(--on-panel-2); }
+.cam-modes .on { background: var(--on-panel); color: var(--ink); }
+.cam-controls { margin: 20px 32px 0; height: 84px; display: flex; align-items: center; justify-content: space-between; }
+.cam-gallery { width: 52px; height: 52px; border-radius: 12px; background: var(--panel-line); display: grid; place-items: center; cursor: pointer; }
+.cam-shutter { width: 84px; height: 84px; border-radius: var(--r-pill); border: 4px solid var(--on-panel); display: grid; place-items: center; cursor: pointer; position: relative; }
+.cam-shutter::before { content: ""; position: absolute; width: 64px; height: 64px; border-radius: var(--r-pill); background: var(--menta); }
+.cam-shutter .spinner { position: relative; }
+.cam-gallery.off, .cam-shutter.off { cursor: default; opacity: .7; }
+.cam-gallery:focus-within, .cam-shutter:focus-within { outline: 2px solid var(--menta); outline-offset: 3px; }
+.cam-step { margin-top: 12px; text-align: center; font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; color: var(--on-panel-muted); }
+@media (min-width: 600px) { .cam { max-width: 480px; margin: 0 auto; } }
+
+/* ---------- Pasos 2 y 3 (Verificar, QR) ---------- */
+.step-top { display: flex; align-items: center; justify-content: space-between; height: 44px; margin-left: -8px; }
+.icon-44 { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink); border-radius: var(--r-pill); }
+.mini-receipt { width: 36px; height: 46px; flex: none; padding: 6px 5px; border-radius: 4px; background: #f7f6f2; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+.mini-receipt span { height: 2px; background: #c9c9cf; }
+.mini-receipt span:first-child, .mini-receipt span:last-child { background: #9a9aa2; }
+.read-row { appearance: none; width: 100%; min-height: 56px; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); background: var(--canvas); display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; text-align: left; }
+.read-row:last-child { border-bottom: 0; }
+.read-row.warn { background: #fff4ec; }
+.read-line { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.edit-row { padding: 14px 16px; border-bottom: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.edit-row:last-child { border-bottom: 0; }
+.edit-grid { display: grid; grid-template-columns: 64px 1fr 110px; gap: 8px; }
+.edit-grid label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.edit-grid .field { height: 44px; padding: 0 10px; border-radius: 10px; }
+.link-btn { appearance: none; border: 0; background: none; height: 44px; padding: 0 4px; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 500; color: var(--menta-ink); cursor: pointer; }
+.link-btn + .link-btn { margin-left: 12px; }
+.check-box { padding: 12px 16px; border-radius: var(--r-md); background: #f4f4f2; }
+.total-input { width: 96px; height: 30px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--canvas); font-size: 13px; text-align: right; }
+.total-input:focus { outline: none; border-color: var(--ink); }
+.qr-card { width: 280px; max-width: 100%; margin: 0 auto; padding: 20px; border-radius: 24px; border: 1px solid var(--line); background: #fff; box-shadow: 0 8px 32px rgba(10, 10, 11, .08); }
+.qr-code { text-align: center; font-family: var(--font-mono); font-size: 40px; font-weight: 500; letter-spacing: .18em; line-height: 1; }
+.btn-48 { height: 48px; font-size: 15px; padding: 0 12px; }
+.pill-wait { border: 1px dashed #c9c9cf; color: var(--muted); font-weight: 400; }
+.pill.lg { height: 36px; padding: 0 14px; font-size: 14px; }

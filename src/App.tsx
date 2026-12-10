@@ -9,15 +9,16 @@ import Mesa from "./screens/Mesa";
 import Ronda from "./screens/Ronda";
 import Reflejos from "./screens/Reflejos";
 import Ranking from "./screens/Ranking";
+import Invitar from "./screens/Invitar";
 
-type BillView = "upload" | "review" | "table" | "ronda" | "reflejos" | "ranking";
+type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking";
 type Route =
   | { name: "home" }
   | { name: "join"; code?: string }
   | { name: BillView; billId: string };
 
 const VIEWS: Record<string, BillView> = {
-  boleta: "upload", revision: "review", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
+  boleta: "upload", revision: "review", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
 };
 
 function parseHash(): Route {
@@ -45,14 +46,15 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  // La portada no necesita sesión: se muestra mientras se prepara.
-  if (route.name === "home" && !authError) return <Home />;
+  // La portada no necesita sesión: se muestra siempre, pase lo que pase con la sesión.
+  if (route.name === "home") return <Home />;
 
   if (authError) {
     return (
       <main className="app">
         <header className="topbar"><Brand /></header>
         <div className="error">{authError}</div>
+        <a href="#/" className="btn btn-ghost btn-block">Volver al inicio</a>
       </main>
     );
   }
@@ -64,6 +66,7 @@ export default function App() {
     case "join": return <Join code={route.code} />;
     case "upload": return <Upload billId={route.billId} uid={uid} />;
     case "review": return <Review billId={route.billId} />;
+    case "invite": return <Invitar billId={route.billId} uid={uid} />;
     case "table": return <Mesa billId={route.billId} uid={uid} />;
     case "ronda": return <Ronda billId={route.billId} uid={uid} />;
     case "reflejos": return <Reflejos billId={route.billId} uid={uid} />;

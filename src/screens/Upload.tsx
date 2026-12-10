@@ -1,28 +1,25 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { compressImage } from "../lib/format";
-import { go, Wordmark } from "../App";
+import { go } from "../App";
 
 type Phase = "pick" | "uploading" | "reading";
 
+const X = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+const GALLERY = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-9 9" /></svg>;
+
+/** Paso 1 de 3: foto de la boleta. El disparador abre la cámara; al elegir la foto se lee sola. */
 export default function Upload({ billId, uid }: { billId: string; uid: string }) {
-  const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
-  function pick(f: File | undefined) {
-    if (!f) return;
-    setError(null);
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
-  }
-
-  async function read() {
+  async function read(file: File | undefined) {
     if (!file) return;
     setError(null);
+    setPreview(URL.createObjectURL(file));
     try {
       setPhase("uploading");
       const blob = await compressImage(file);
@@ -33,13 +30,12 @@ export default function Upload({ billId, uid }: { billId: string; uid: string })
       if (upd.error) throw upd.error;
 
       setPhase("reading");
-      const { data, error } = await supabase.functions.invoke("parse-receipt", { body: { bill_id: billId } });
+      const { error } = await supabase.functions.invoke("parse-receipt", { body: { bill_id: billId } });
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const msg = ctx ? (await ctx.json().catch(() => null))?.error : null;
         throw new Error(msg ?? error.message);
       }
-      void data;
       go(`/b/${billId}/revision`);
     } catch (e) {
       setPhase("pick");
@@ -48,47 +44,49 @@ export default function Upload({ billId, uid }: { billId: string; uid: string })
   }
 
   const busy = phase !== "pick";
+  const status = phase === "uploading" ? "Subiendo la foto…" : phase === "reading" ? "Leyendo la boleta…" : error ? null : preview ? null : "Encuadra la boleta completa, con el total";
 
   return (
-    <main className="app">
-      <div className="topbar"><Wordmark /><span className="eyebrow">Paso 1 de 3</span></div>
+    <main className="cam">
+      <header className="cam-top">
+        <a href="#/" className="cam-round" aria-label="Cerrar">{X}</a>
+        <h1>Foto de la boleta</h1>
+        <span style={{ width: 44 }} aria-hidden="true" />
+      </header>
 
-      <section className="panel stack" style={{ gap: 16 }}>
-        <span className="eyebrow">Boleta</span>
-        <h2>Fotografía la boleta</h2>
-        <p className="muted" style={{ margin: 0 }}>Que se vea completa, de arriba a abajo, con el total.</p>
+      <div className="cam-view">
+        {preview ? <img src={preview} alt="Foto de la boleta" /> : null}
+        <svg className="cam-frame" aria-hidden="true" viewBox="0 0 270 470" preserveAspectRatio="none" fill="none" stroke="var(--menta)" strokeWidth="4" strokeLinecap="round">
+          <path d="M2 34V2h32M236 2h32v32M268 436v32h-32M34 468H2v-32" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {phase === "reading" && <span className="scan" aria-hidden="true" />}
+        {(status || error) && (
+          <p className="cam-status" role="status">
+            <span className="dot" style={{ width: 8, height: 8, background: error ? "var(--brasa)" : "var(--menta)" }} />
+            {error ? "No pudimos leerla. Prueba otra foto o anótala a mano." : status}
+          </p>
+        )}
+      </div>
 
-        <label className="drop" aria-label="Elegir foto de la boleta">
-          {preview ? (
-            <>
-              <img src={preview} alt="Vista previa de la boleta" />
-              {phase === "reading" && <span className="scan" aria-hidden />}
-            </>
-          ) : (
-            <div className="stack" style={{ alignItems: "center", gap: 8, padding: 24 }}>
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                <path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" />
-              </svg>
-              <strong>Tomar foto o elegir</strong>
-              <span className="muted" style={{ fontSize: 14 }}>JPG, PNG o WebP</span>
-            </div>
-          )}
-          {!busy && <input type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])} />}
+      {error && <p className="cam-error">{error}</p>}
+
+      <div className="cam-modes">
+        <span className="on">Foto</span>
+        <a href={`#/b/${billId}/revision`}>Anotar a mano</a>
+      </div>
+
+      <div className="cam-controls">
+        <label className={`cam-gallery${busy ? " off" : ""}`} aria-label="Elegir de la galería">
+          {GALLERY}
+          <input type="file" accept="image/*" disabled={busy} className="sr-only" onChange={(e) => read(e.target.files?.[0])} />
         </label>
-
-        <button className="btn btn-primary btn-block" onClick={read} disabled={!file || busy}>
-          {busy && <span className="spinner" />}
-          {phase === "uploading" ? "Subiendo…" : phase === "reading" ? "Leyendo la boleta…" : "Leer boleta"}
-        </button>
-        {preview && !busy && <span className="muted" style={{ fontSize: 14, textAlign: "center" }}>Toca la foto para cambiarla</span>}
-      </section>
-
-      {error && (
-        <div className="stack">
-          <div className="error">{error}</div>
-          <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}/revision`)}>Ingresar a mano</button>
-        </div>
-      )}
+        <label className={`cam-shutter${busy ? " off" : ""}`} aria-label="Tomar foto">
+          {busy ? <span className="spinner" style={{ width: 28, height: 28, color: "var(--ink)" }} /> : null}
+          <input type="file" accept="image/*" capture="environment" disabled={busy} className="sr-only" onChange={(e) => read(e.target.files?.[0])} />
+        </label>
+        <span style={{ width: 52 }} aria-hidden="true" />
+      </div>
+      <p className="cam-step">Paso 1 de 3</p>
     </main>
   );
 }
