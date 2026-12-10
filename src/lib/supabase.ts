@@ -3,12 +3,15 @@ import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL as string;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string;
 
-export const supabase = createClient(url, key, {
+export const envMissing = !url || !key;
+
+export const supabase = createClient(url || "http://localhost", key || "missing", {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 
 /** Garantiza una sesión anónima. Devuelve el user id. */
 export async function ensureSession(): Promise<string> {
+  if (envMissing) throw new Error("Faltan VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY en .env. Complétalas y reinicia npm run dev.");
   const { data } = await supabase.auth.getSession();
   if (data.session) return data.session.user.id;
   const { data: anon, error } = await supabase.auth.signInAnonymously();
