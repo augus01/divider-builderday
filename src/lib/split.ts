@@ -68,3 +68,11 @@ export function surcharge(tableTotal: number, pct: number, players: number) {
   const others = Math.max(1, players - 1);
   return { extra, each: Math.floor(extra / others) };
 }
+
+/** Monto final que paga cada miembro al cerrar la mesa: lo que debe + su propina redondeada. */
+export function closingAmounts(split: Split, members: Member[], tipPct: number): Record<string, number> {
+  return Object.fromEntries(members.map((m) => {
+    const owed = split.owed[m.user_id] ?? 0;
+    return [m.user_id, owed + Math.round((owed * tipPct) / 100)];
+  }));
+}
