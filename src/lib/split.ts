@@ -1,0 +1,70 @@
+import type { Item } from "./supabase";
+
+export type Claim = { item_id: string; user_id: string; bill_id: string; shares: number };
+export type Member = { bill_id: string; user_id: string; name: string; is_host: boolean };
+
+/** Reparte `total` (entero) según `weights` con el método del mayor resto. */
+export function largestRemainder(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  if (sum <= 0 || total === 0) return weights.map(() => 0);
+  const raw = weights.map((w) => (total * w) / sum);
+  const out = raw.map(Math.floor);
+  let left = total - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; left > 0; k = (k + 1) % order.length, left--) out[order[k][1]]++;
+  return out;
+}
+
+export type Split = {
+  /** Lo que debe cada persona (ítems − descuento proporcional), sin propina. */
+  owed: Record<string, number>;
+  /** Ítems que reclamó cada persona, con su fracción. */
+  lines: Record<string, { name: string; fraction: number }[]>;
+  tableTotal: number;
+  assigned: number;
+  missing: number;
+  itemCount: number;
+  ownedCount: number;
+};
+
+export function computeSplit(items: Item[], claims: Claim[], members: Member[], billTotal: number | null): Split {
+  const uids = members.map((m) => m.user_id);
+  const sub: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
+  const lines: Split["lines"] = Object.fromEntries(uids.map((u) => [u, []]));
+  let unassigned = 0;
+  let discount = 0;
+  let itemsSum = 0;
+  let itemCount = 0;
+  let ownedCount = 0;
+
+  for (const it of items) {
+    if (it.kind === "discount") { discount += Math.abs(it.line_total); continue; }
+    itemCount++;
+    itemsSum += it.line_total;
+    const cs = claims.filter((c) => c.item_id === it.id && uids.includes(c.user_id));
+    if (!cs.length) { unassigned += it.line_total; continue; }
+    ownedCount++;
+    const parts = largestRemainder(it.line_total, cs.map((c) => c.shares));
+    const totalShares = cs.reduce((a, c) => a + c.shares, 0);
+    cs.forEach((c, i) => {
+      sub[c.user_id] += parts[i];
+      lines[c.user_id].push({ name: it.name, fraction: c.shares / totalShares });
+    });
+  }
+
+  // El descuento se reparte en proporción a lo consumido (lo sin dueño también carga su parte).
+  const discParts = largestRemainder(discount, [...uids.map((u) => sub[u]), unassigned]);
+  const owed: Record<string, number> = {};
+  uids.forEach((u, i) => { owed[u] = sub[u] - discParts[i]; });
+
+  const tableTotal = billTotal ?? itemsSum - discount;
+  const assigned = uids.reduce((a, u) => a + owed[u], 0);
+  return { owed, lines, tableTotal, assigned, missing: Math.max(0, tableTotal - assigned), itemCount, ownedCount };
+}
+
+/** Recargo: el último paga `pct`% del total de la mesa y el resto lo recibe de descuento. */
+export function surcharge(tableTotal: number, pct: number, players: number) {
+  const extra = Math.round((tableTotal * pct) / 100);
+  const others = Math.max(1, players - 1);
+  return { extra, each: Math.floor(extra / others) };
+}
