@@ -1,21 +1,37 @@
-import { useState } from "react";
-import { supabase, type Bill } from "../lib/supabase";
+import { useState, type MouseEvent } from "react";
+import { ensureSession, supabase, type Bill } from "../lib/supabase";
 import { storedName } from "../lib/format";
 import { go } from "../App";
 import { Brand, ColorMark } from "../components/Logo";
 
 const STEPS = [
-  ["01", "Una foto", "Alguien fotografía la boleta y Divider la transcribe tal como está impresa."],
-  ["02", "Cada uno elige", "Entran con un QR, ponen su nombre y tocan lo que comieron. Nadie lidera."],
-  ["03", "La cuenta cuadra", "Cada uno ve cuánto debe, con propina y descuentos repartidos parejo."],
+  ["01", "Suben los gastos", "Una foto de la boleta o anotados a mano, de una salida o de un viaje entero."],
+  ["02", "Cada uno marca lo suyo", "Entran con un QR o un link, ponen su nombre y marcan lo que les toca. Lo compartido se divide parejo."],
+  ["03", "La cuenta cuadra", "Cada uno ve cuánto debe y a quién, con propinas y descuentos repartidos parejo."],
 ];
 const GAMES = [["Reflejos", "Toca primero"], ["Pulso", "Para en el segundo exacto"], ["Latido de mesa", "Todos juntos"]];
 const BETS = [
   ["Recargo de 5 a 20%", "El último paga un poco más y los demás reciben ese descuento."],
-  ["Invita una ronda", "Un trago para cada uno, cada cual elige el suyo."],
+  ["Invita la próxima", "La próxima ronda, el café o los helados corren por su cuenta."],
   ["Un reto", "Apodo oficial, mímica exprés o un brindis de 15 segundos."],
 ];
-const EXAMPLE = [["Ana", "$3.200"], ["Tú", "$15.100"], ["Diego", "$7.800"], ["Sofi", null]] as const;
+const EXAMPLE = [["Ana", "$38.200"], ["Tú", "$52.400"], ["Diego", "$52.000"], ["Sofi", null]] as const;
+/** [título, texto corto (móvil), texto largo (escritorio)] */
+const OCCASIONS = [
+  ["Comida o bar", "Cada uno marca lo que pidió.", "Foto de la boleta y cada uno marca lo que pidió."],
+  ["Asado en casa", "Carne, carbón y bebidas al pozo.", "Carne, carbón y bebidas al pozo, aunque haya pagado uno solo."],
+  ["Viaje o paseo", "Bencina, peajes, cabaña y súper.", "Bencina, peajes, cabaña y súper, sumados día a día."],
+  ["Regalo grupal", "Uno compra, todos ponen su parte.", "Uno compra y todos ponen su parte, sin perseguir a nadie."],
+  ["Casa compartida", "Arriendo, cuentas y el aseo.", "Arriendo, cuentas del mes y el aseo, claros para todos."],
+  ["Panorama", "Entradas, Uber y la previa.", "Entradas, Uber y la previa, en una sola cuenta."],
+];
+const SCREENS = [
+  ["01", "Crea la salida", "/pantallas/salidas.png", "Pantalla Mis salidas, con la salida en curso y las anteriores"],
+  ["02", "Saca la foto", "/pantallas/foto.png", "Pantalla de la cámara encuadrando la boleta"],
+  ["03", "Revisa lo que leímos", "/pantallas/verificar.png", "Pantalla para revisar los ítems leídos de la boleta"],
+  ["04", "Comparte el QR", "/pantallas/qr.png", "Pantalla con el QR y el código para invitar"],
+];
+const scrollTo = (id: string) => (e: MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }); };
 
 export default function Home() {
   const [asking, setAsking] = useState(false);
@@ -28,6 +44,7 @@ export default function Home() {
     if (!n) return setError("Escribe tu nombre para que la mesa sepa quién eres.");
     setBusy(true); setError(null);
     storedName.set(n);
+    try { await ensureSession(); } catch (e) { setBusy(false); return setError(e instanceof Error ? e.message : String(e)); }
     const { data, error } = await supabase.rpc("create_bill", { host_name: n });
     setBusy(false);
     if (error) return setError(error.message);
@@ -42,10 +59,9 @@ export default function Home() {
         <header className="topbar" style={{ minHeight: 40 }}>
           <Brand large />
           <nav className="nav-desktop" aria-label="Principal">
-            <a href="#como" className="ink-2" style={{ fontSize: 15, fontWeight: 500 }}
-              onClick={(e) => { e.preventDefault(); document.getElementById("como")?.scrollIntoView({ behavior: "smooth" }); }}>
-              Cómo funciona
-            </a>
+            <a href="#ocasiones" className="ink-2" style={{ fontSize: 15, fontWeight: 500 }} onClick={scrollTo("ocasiones")}>Ocasiones</a>
+            <a href="#como" className="ink-2" style={{ fontSize: 15, fontWeight: 500 }} onClick={scrollTo("como")}>Cómo funciona</a>
+            <a href="#pantallas" className="ink-2" style={{ fontSize: 15, fontWeight: 500 }} onClick={scrollTo("pantallas")}>Así se ve</a>
             <a href="#/unirse" className="btn btn-ghost btn-md">Tengo un código</a>
           </nav>
         </header>
@@ -54,26 +70,27 @@ export default function Home() {
           <div>
             <ColorMark className="home-hero-art" />
             <p className="eyebrow" style={{ margin: "28px 0 14px" }}>Sin momento incómodo</p>
-            <h1 className="hero"><span className="dim">La cuenta</span><br />es de la mesa.</h1>
+            <h1 className="hero"><span className="dim">La cuenta</span><br />es de todos.</h1>
             <p className="lede" style={{ marginTop: 16 }}>
-              Nadie hace de cobrador. Nadie saca la calculadora mientras los demás esperan. Cada uno toca lo que comió y la cuenta se arma sola, a la vista de todos.
+              La comida, el asado, el viaje o el regalo de cumpleaños. Nadie hace de cobrador ni saca la calculadora: cada uno marca lo suyo<span className="show-d"> desde su teléfono</span> y la cuenta se arma sola, a la vista de todos.
             </p>
             <div className="hero-ctas" style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 12 }}>
-              <button className="btn btn-primary" onClick={start}>Sacar foto de la boleta</button>
+              <button className="btn btn-primary" onClick={start}>Crear una cuenta</button>
               <a href="#/unirse" className="btn btn-ghost">Tengo un código</a>
-              <p className="eyebrow" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
+              <p className="eyebrow show-m" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
+              <p className="eyebrow show-d" style={{ fontSize: 13 }}>Sin registrarte · Entras con un QR o un link</p>
             </div>
           </div>
 
-          <div className="panel live" aria-label="Ejemplo de una mesa">
+          <div className="panel live" aria-label="Ejemplo de un grupo">
             <div className="topbar">
-              <p className="eyebrow row" style={{ gap: 8 }}><span className="dot" style={{ width: 8, height: 8, background: "var(--menta)" }} />Mesa de ejemplo</p>
+              <p className="eyebrow row" style={{ gap: 8 }}><span className="dot" style={{ width: 8, height: 8, background: "var(--menta)" }} />Paseo a la playa · ejemplo</p>
               <p className="eyebrow">4 personas</p>
             </div>
-            <p style={{ marginTop: 20, fontSize: 13, fontWeight: 500, color: "var(--on-panel-muted)" }}>Total de la mesa</p>
-            <p className="num" style={{ marginTop: 6, fontSize: 64, fontWeight: 500, lineHeight: .95, letterSpacing: "-.045em" }}>$36.000</p>
-            <div className="bar" style={{ marginTop: 20 }}><div style={{ width: "72.5%" }} /></div>
-            <p style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>3 de 5 ítems con dueño · $26.100 asignados</p>
+            <p style={{ marginTop: 20, fontSize: 13, fontWeight: 500, color: "var(--on-panel-muted)" }}>Total del grupo</p>
+            <p className="num" style={{ marginTop: 6, fontSize: 64, fontWeight: 500, lineHeight: .95, letterSpacing: "-.045em" }}>$184.000</p>
+            <div className="bar" style={{ marginTop: 20 }}><div style={{ width: "77.5%" }} /></div>
+            <p style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>9 de 12 gastos con dueño · $142.600 asignados</p>
             <div style={{ marginTop: 20, borderTop: "1px solid var(--panel-line)" }}>
               {EXAMPLE.map(([who, amt]) => (
                 <div key={who} className="debe-row" style={{ height: 52, justifyContent: "space-between" }}>
@@ -85,13 +102,26 @@ export default function Home() {
           </div>
         </section>
 
+        <section id="ocasiones" className="occasions" style={{ marginTop: 56, paddingTop: 40, borderTop: "1px solid var(--line)" }}>
+          <p className="eyebrow" style={{ marginBottom: 12 }}>Para cualquier ocasión</p>
+          <h2 className="sec">Con la familia, los amigos o la pega.</h2>
+          <div className="occasion-grid">
+            {OCCASIONS.map(([t, short, long]) => (
+              <div key={t} className="occasion">
+                <p className="t">{t}</p>
+                <p className="d"><span className="show-m">{short}</span><span className="show-d">{long}</span></p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         <section className="problem" style={{ marginTop: 56, paddingTop: 40, borderTop: "1px solid var(--line)" }}>
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>El problema</p>
             <h2 className="sec">Dividir la cuenta no debería ser un trámite.</h2>
           </div>
           <p className="lede" style={{ marginTop: 14 }}>
-            Siempre pasa igual: uno anota, otro calcula, todos miran el teléfono y alguien termina pagando de más por no decir nada. Divider saca ese momento de la mesa. No hay líder, no hay cobrador y nadie queda como el pesado.
+            Siempre pasa igual: uno paga todo, otro anota en el chat, alguien calcula y otro termina poniendo de más por no decir nada. Divider se encarga de esa parte. No hay líder, no hay cobrador y nadie queda como el pesado.
           </p>
         </section>
 
@@ -104,12 +134,30 @@ export default function Home() {
           ))}
         </section>
 
+        <section id="pantallas" className="screens">
+          <div className="screens-head">
+            <div>
+              <p className="eyebrow" style={{ marginBottom: 12 }}>Así se ve</p>
+              <h2 className="sec">De la boleta al QR en un minuto.</h2>
+            </div>
+            <p className="lede">Crea la salida, saca la foto, revisa lo que leímos y comparte el código. El resto lo hace cada uno desde su teléfono.</p>
+          </div>
+          <div className="screens-grid">
+            {SCREENS.map(([n, t, src, alt]) => (
+              <figure key={n} className="screen">
+                <div className="phone"><img src={src} alt={alt} width={390} height={844} loading="lazy" /></div>
+                <figcaption><span className="mono muted">{n}</span> {t}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+
         <section className="panel games">
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>Para ponerle sazón</p>
             <h2 className="sec">¿Se la juegan?</h2>
             <p style={{ marginTop: 14, fontSize: 16, lineHeight: 1.5, color: "var(--on-panel-2)" }}>
-              Antes de pagar, la mesa puede jugar tres minijuegos rápidos. Quien queda último cumple la apuesta que la mesa eligió antes de empezar.
+              Antes de pagar, el grupo puede jugar tres minijuegos rápidos. Quien queda último cumple la apuesta que eligieron antes de empezar.
             </p>
             <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 8 }}>
               {GAMES.map(([g, d]) => <div key={g} className="game-row"><span>{g}</span><span>{d}</span></div>)}
@@ -122,14 +170,14 @@ export default function Home() {
             </div>
             <div className="rule-brasa" style={{ marginTop: 20 }} />
             <p style={{ marginTop: 16, fontSize: 14, lineHeight: 1.5, color: "var(--on-panel-2)" }}>
-              Siempre opcional y apagado por defecto. La apuesta se juega dentro de la cuenta: el total de la mesa nunca cambia.
+              Siempre opcional y apagado por defecto. La apuesta se juega dentro de la cuenta: el total nunca cambia.
             </p>
           </div>
         </section>
 
         <section className="final-cta" style={{ marginTop: 40, paddingBottom: 32, display: "flex", flexDirection: "column", gap: 12 }}>
-          <h2 className="sec">La próxima cuenta, que sea de la mesa.</h2>
-          <div><button className="btn btn-primary btn-block" onClick={start}>Sacar foto de la boleta</button></div>
+          <h2 className="sec">La próxima cuenta, que sea de todos.</h2>
+          <div><button className="btn btn-primary btn-block" onClick={start}>Crear una cuenta</button></div>
           <p className="eyebrow" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
         </section>
       </div>

@@ -1,0 +1,198 @@
+import { useMemo, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { money } from "../lib/format";
+import { computeSplit, type Claim } from "../lib/split";
+import { useTable } from "../lib/useTable";
+import { go } from "../App";
+import { Brand } from "../components/Logo";
+import { Qr, joinUrl } from "../components/Qr";
+
+function names(list: string[]) {
+  if (list.length <= 1) return list[0] ?? "";
+  return `${list.slice(0, -1).join(", ")} y ${list[list.length - 1]}`;
+}
+function describe(lines: { name: string; fraction: number }[]) {
+  if (!lines.length) return "Toca lo que comiste para sumarlo a tu parte";
+  return names(lines.map((l) => (l.fraction === 1 ? l.name : l.fraction === .5 ? `la mitad del ${l.name}` : `parte del ${l.name}`)));
+}
+
+export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
+  const { data, error, setData } = useTable(billId);
+  const [showQr, setShowQr] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const split = useMemo(
+    () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
+    [data],
+  );
+
+  if (error) return <main className="app"><header className="topbar"><Brand /></header><div className="error">{error}</div></main>;
+  if (!data || !split) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Abriendo la mesa…</div></main>;
+
+  const { bill, members, items, claims } = data;
+  const cur = bill.currency;
+  const nameOf = (u: string) => (u === uid ? "Tú" : members.find((m) => m.user_id === u)?.name ?? "Alguien");
+  const myPart = split.owed[uid] ?? 0;
+  const pct = split.tableTotal ? Math.min(100, (split.assigned / split.tableTotal) * 100) : 0;
+  const missingItems = split.itemCount - split.ownedCount;
+  const done = split.itemCount > 0 && missingItems === 0;
+  const tip = Math.round((myPart * bill.tip_pct) / 100);
+
+  async function toggle(itemId: string) {
+    setActionError(null);
+    const mine = claims.some((c) => c.item_id === itemId && c.user_id === uid);
+    // Optimista: la mesa entera lo verá por Realtime.
+    setData((d) => d && {
+      ...d,
+      claims: mine
+        ? d.claims.filter((c) => !(c.item_id === itemId && c.user_id === uid))
+        : [...d.claims, { item_id: itemId, user_id: uid, bill_id: billId, shares: 1 } as Claim],
+    });
+    const res = mine
+      ? await supabase.from("claims").delete().eq("item_id", itemId).eq("user_id", uid)
+      : await supabase.from("claims").insert({ item_id: itemId, bill_id: billId, shares: 1 });
+    if (res.error) setActionError(res.error.message);
+  }
+
+  const itemRows = items.filter((i) => i.kind === "item");
+  const list = (
+    <div className="list">
+      {itemRows.map((it) => {
+        const owners = claims.filter((c) => c.item_id === it.id).map((c) => c.user_id);
+        const mine = owners.includes(uid);
+        const ordered = [...owners.filter((u) => u !== uid), ...owners.filter((u) => u === uid)];
+        const label = names(ordered.map((u) => (u === uid && owners.length > 1 ? "tú" : nameOf(u))));
+        return (
+          <div key={it.id} className="list-row">
+            <div style={{ minWidth: 0 }}>
+              <p className="name">{it.name}{it.qty > 1 ? ` ×${it.qty}` : ""}</p>
+              <p className="sub num">
+                {money(it.line_total, cur)}
+                {!owners.length && <> · <span style={{ color: "var(--brasa-ink)" }}>Sin dueño</span></>}
+              </p>
+            </div>
+            {owners.length ? (
+              <button className="row-btn" onClick={() => toggle(it.id)}
+                aria-label={mine ? `Soltar ${it.name}` : `Sumarme a ${it.name}, que tiene ${label}`}
+                title={mine ? "Tocar para soltar" : "Tocar para compartirlo"}>
+                <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label}</span>
+              </button>
+            ) : (
+              <button className="btn btn-ghost btn-sm" onClick={() => toggle(it.id)}>Reclamar</button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const falta = (
+    <div className={`falta${done ? " ok" : ""}`}>
+      <div className="row">
+        <span className="dot" style={{ background: done ? "var(--menta)" : "var(--brasa)" }} />
+        <div>
+          <p style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.3 }}>{done ? "Todo tiene dueño" : "Falta asignar"}</p>
+          <p className="ink-2" style={{ marginTop: 2, fontSize: 13 }}>
+            {done ? "La cuenta cuadra" : `${missingItems} ${missingItems === 1 ? "ítem" : "ítems"} sin dueño`}
+          </p>
+        </div>
+      </div>
+      <p className="amt num">{money(done ? split.tableTotal : split.missing, cur)}</p>
+    </div>
+  );
+
+  const qrUrl = joinUrl(bill.code);
+
+  return (
+    <main className="app mesa-page">
+      <header className="topbar">
+        <Brand />
+        <div className="row" style={{ gap: 12 }}>
+          <span className="pill pill-outline">Mesa {bill.code} · {members.length} {members.length === 1 ? "persona" : "personas"}</span>
+        </div>
+      </header>
+
+      <div className="mesa-title">
+        <h1>Todos reclaman, la cuenta se arma.</h1>
+        <p className="lede" style={{ marginTop: 12 }}>La mesa ve los mismos montos en tiempo real. Cuando no quede nada sin dueño, se abre la ronda de juegos.</p>
+      </div>
+
+      <div className="mesa-grid">
+        <aside className="mesa-qr-card">
+          <p className="eyebrow" style={{ marginBottom: 16 }}>Entra con tu teléfono</p>
+          <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
+          <p className="code" style={{ marginTop: 16 }}>{bill.code}</p>
+          <p className="ink-2" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
+        </aside>
+
+        <div className="mesa-main stack" style={{ gap: 16 }}>
+          <section className="panel tu-parte" aria-label="Tu parte">
+            <h2 style={{ fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: "var(--on-panel-muted)", letterSpacing: ".005em" }}>Tu parte</h2>
+            <p className="num" style={{ marginTop: 8, fontSize: 64, fontWeight: 500, lineHeight: .95, letterSpacing: "-.045em" }}>{money(myPart, cur)}</p>
+            <p style={{ marginTop: 10, fontSize: 14, lineHeight: 1.4, color: "var(--on-panel-muted)" }}>
+              {describe(split.lines[uid] ?? [])}
+              {myPart > 0 && bill.tip_pct > 0 && <> · con propina {bill.tip_pct}%: <span className="num" style={{ color: "var(--on-panel)" }}>{money(myPart + tip, cur)}</span></>}
+            </p>
+            <div className="bar" style={{ marginTop: 18 }}><div style={{ width: `${pct}%` }} /></div>
+            <div className="topbar" style={{ marginTop: 10, minHeight: 0 }}>
+              <span style={{ fontSize: 13 }}>{split.ownedCount} de {split.itemCount} ítems con dueño</span>
+              <span className="mono" style={{ fontSize: 12, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)}</span>
+            </div>
+          </section>
+
+          <div className="falta-mobile">{falta}</div>
+
+          <div>
+            <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
+            {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
+          </div>
+          {actionError && <div className="error">{actionError}</div>}
+        </div>
+
+        <aside className="mesa-side">
+          {falta}
+          <section className="panel" style={{ padding: 24 }}>
+            <p className="eyebrow">Cada uno debe</p>
+            <div style={{ marginTop: 12 }}>
+              {members.map((m) => {
+                const owed = split.owed[m.user_id] ?? 0;
+                const me = m.user_id === uid;
+                return (
+                  <div key={m.user_id} className="debe-row">
+                    <span className={`avatar${me ? " me" : ""}`} aria-hidden="true">{(me ? "Tú" : m.name).charAt(0).toUpperCase()}</span>
+                    <span style={{ flex: 1, fontSize: 16, fontWeight: 500 }}>{me ? "Tú" : m.name}</span>
+                    {owed > 0
+                      ? <span className="num" style={{ fontSize: 18, fontWeight: 500 }}>{money(owed, cur)}</span>
+                      : <span style={{ fontSize: 14, color: "var(--on-panel-muted)" }}>Eligiendo</span>}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="bar" style={{ marginTop: 16 }}><div style={{ width: `${pct}%` }} /></div>
+            <p className="num" style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)} asignados</p>
+          </section>
+        </aside>
+      </div>
+
+      <div className="sticky-cta stack" style={{ gap: 10 }}>
+        {done ? (
+          <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
+        ) : (
+          <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
+        )}
+      </div>
+
+      {showQr && (
+        <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && setShowQr(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+            <p id="qr-title" className="eyebrow">Entra con tu teléfono</p>
+            <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
+            <p className="code">{bill.code}</p>
+            <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
+            <button className="btn btn-ghost btn-block" onClick={() => setShowQr(false)}>Listo</button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -234,6 +234,7 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
   .home .final-cta { text-align: center; padding: 56px 0 24px; }
   .home .final-cta .btn { width: auto; }
   .home .nav-desktop { display: flex !important; }
+  .games .eyebrow { margin-top: 0 !important; }
 }
 .home .nav-desktop { display: none; align-items: center; gap: 28px; }
 .home .final-cta h2 { display: none; }
@@ -242,14 +243,14 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 /* ---------- Mesa ---------- */
 .mesa-grid { display: flex; flex-direction: column; gap: 16px; }
 .mesa-qr-card { display: none; }
-.mesa-debe { display: none; }
+.mesa-side { display: none; }
 @media (min-width: 1024px) {
   .mesa-page { max-width: 1240px; padding-left: 40px; padding-right: 40px; }
   .mesa-grid { flex-direction: row; align-items: flex-start; gap: 24px; }
   .mesa-qr-card { display: block; flex: 0 1 300px; min-width: 260px; border: 1px solid var(--line); border-radius: var(--r-xl); padding: 24px; }
   .mesa-main { flex: 1 1 440px; min-width: 0; }
   .mesa-side { flex: 0 1 340px; min-width: 280px; display: flex; flex-direction: column; gap: 16px; }
-  .mesa-debe { display: block; }
+  .falta-mobile, .tu-parte { display: none; }
   .mesa-qr-btn { display: none !important; }
   .mesa-title { display: block !important; }
 }
@@ -286,3 +287,41 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .chip-indigo { background: var(--indigo-soft); color: var(--indigo-ink); }
 .panel .muted { color: var(--on-panel-muted); }
 .panel h2 { font-size: 32px; line-height: 1.05; letter-spacing: -.035em; }
+
+/* Inicio · ocasiones y textos por tamaño */
+.show-d { display: none; }
+.occasion-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.occasion { padding: 16px; border-radius: var(--r-md); background: #f4f4f2; }
+.occasion .t { font-size: 16px; font-weight: 600; }
+.occasion .d { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+@media (min-width: 900px) {
+  .show-m { display: none; }
+  .show-d { display: inline; }
+  p.show-d { display: block; }
+  .home .occasions { margin-top: 0 !important; padding: 56px 0 !important; }
+  .occasion-grid { margin-top: 32px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .occasion { padding: 24px; border-radius: 16px; }
+  .occasion .t { font-family: var(--font-display); font-size: 22px; letter-spacing: -.02em; }
+  .occasion .d { margin-top: 6px; font-size: 15px; line-height: 1.5; }
+  .home .hero-grid .lede { max-width: 500px; }
+}
+
+/* Inicio · Así se ve */
+.screens { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--line); }
+.screens .lede { margin-top: 14px; }
+.screens-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 10px; }
+.screen { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.screen .phone { border-radius: 22px; border: 1px solid var(--line-strong); overflow: hidden; background: var(--canvas); box-shadow: 0 10px 30px rgba(10, 10, 11, .10); aspect-ratio: 390 / 844; }
+.screen img { display: block; width: 100%; height: 100%; }
+.screen figcaption { font-size: 14px; font-weight: 500; }
+.screen figcaption .mono { font-size: 12px; font-weight: 400; }
+@media (min-width: 900px) {
+  .screens { margin-top: 0; padding: 56px 0 64px; }
+  .screens-head { display: flex; flex-wrap: wrap; gap: 40px; align-items: flex-end; justify-content: space-between; }
+  .screens-head > div { flex: 1 1 420px; }
+  .screens .lede { flex: 1 1 360px; max-width: 460px; margin: 0; font-size: 18px; line-height: 1.55; }
+  .screens-grid { margin-top: 40px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 32px 24px; justify-items: center; }
+  .screen { align-items: center; gap: 14px; }
+  .screen .phone { width: 234px; border-radius: 30px; }
+  .screen figcaption { font-size: 15px; }
+}
