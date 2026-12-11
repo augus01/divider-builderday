@@ -17,7 +17,7 @@ function describe(lines: { name: string; fraction: number }[]) {
 }
 
 export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
-  const { data, error, setData } = useTable(billId);
+  const { data, error, setData, reload } = useTable(billId);
   const [showQr, setShowQr] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -48,7 +48,14 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     setClosing(true); setActionError(null);
     const { error } = await supabase.rpc("close_bill", { b: billId, amounts: closingAmounts(split, members, bill.tip_pct) });
     setClosing(false);
-    if (error) setActionError(error.message);
+    const msg: Record<string, string> = {
+      "not host": "Solo el anfitrión puede cerrar la mesa.",
+      "bill not open": "La mesa ya estaba cerrada.",
+      "members mismatch": "Alguien entró recién a la mesa. Revisa y vuelve a cerrar.",
+      "sum below total": "Los montos no alcanzan al total de la boleta.",
+    };
+    if (error) setActionError(msg[error.message] ?? error.message);
+    void reload();
   }
 
   async function toggle(itemId: string) {
