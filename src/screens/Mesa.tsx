@@ -5,7 +5,7 @@ import { closingAmounts, computeSplit, type Claim } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
-import { Qr, joinUrl } from "../components/Qr";
+import { Qr, ShareLink, joinUrl } from "../components/Qr";
 
 function names(list: string[]) {
   if (list.length <= 1) return list[0] ?? "";
@@ -124,7 +124,38 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     </div>
   );
 
+  const cadaUno = (
+    <section className="panel" style={{ padding: 24 }} aria-label={closed ? "Cada uno pagó" : "Cada uno debe"}>
+      <p className="eyebrow">{closed ? "Cada uno pagó" : "Cada uno debe"}</p>
+      <div style={{ marginTop: 12 }}>
+        {members.map((m) => {
+          const owed = closed ? m.amount_due ?? 0 : split.owed[m.user_id] ?? 0;
+          const me = m.user_id === uid;
+          return (
+            <div key={m.user_id} className="debe-row">
+              <span className={`avatar${me ? " me" : ""}`} aria-hidden="true">{(me ? "Tú" : m.name).charAt(0).toUpperCase()}</span>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 16, fontWeight: 500 }}>{me ? "Tú" : m.name}</span>
+                {(split.lines[m.user_id] ?? []).length > 0 && (
+                  <span style={{ display: "block", marginTop: 2, fontSize: 13, lineHeight: 1.35, color: "var(--on-panel-muted)" }}>
+                    {describe(split.lines[m.user_id] ?? [])}
+                  </span>
+                )}
+              </span>
+              {closed || owed > 0
+                ? <span className="num" style={{ fontSize: 18, fontWeight: 500 }}>{money(owed, cur)}</span>
+                : <span style={{ fontSize: 14, color: "var(--on-panel-muted)" }}>Eligiendo</span>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="bar" style={{ marginTop: 16 }}><div style={{ width: `${pct}%` }} /></div>
+      <p className="num" style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)} asignados</p>
+    </section>
+  );
+
   const qrUrl = joinUrl(bill.code);
+  const shareLink = <ShareLink url={qrUrl} text={`Súmate a "${bill.merchant || "la mesa"}" en Divider. Código ${bill.code}`} />;
 
   return (
     <main className="app mesa-page">
@@ -150,6 +181,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
           <p className="code" style={{ marginTop: 16 }}>{bill.code}</p>
           <p className="ink-2" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
+          <div style={{ marginTop: 16 }}>{shareLink}</div>
         </aside>
 
         <div className="mesa-main stack" style={{ gap: 16 }}>
@@ -173,37 +205,22 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
             {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
           </div>
+          <div className="cada-uno-mobile">{cadaUno}</div>
           {actionError && <div className="error">{actionError}</div>}
         </div>
 
         <aside className="mesa-side">
           {falta}
-          <section className="panel" style={{ padding: 24 }}>
-            <p className="eyebrow">{closed ? "Cada uno pagó" : "Cada uno debe"}</p>
-            <div style={{ marginTop: 12 }}>
-              {members.map((m) => {
-                const owed = closed ? m.amount_due ?? 0 : split.owed[m.user_id] ?? 0;
-                const me = m.user_id === uid;
-                return (
-                  <div key={m.user_id} className="debe-row">
-                    <span className={`avatar${me ? " me" : ""}`} aria-hidden="true">{(me ? "Tú" : m.name).charAt(0).toUpperCase()}</span>
-                    <span style={{ flex: 1, fontSize: 16, fontWeight: 500 }}>{me ? "Tú" : m.name}</span>
-                    {closed || owed > 0
-                      ? <span className="num" style={{ fontSize: 18, fontWeight: 500 }}>{money(owed, cur)}</span>
-                      : <span style={{ fontSize: 14, color: "var(--on-panel-muted)" }}>Eligiendo</span>}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="bar" style={{ marginTop: 16 }}><div style={{ width: `${pct}%` }} /></div>
-            <p className="num" style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)} asignados</p>
-          </section>
+          {cadaUno}
         </aside>
       </div>
 
       <div className="sticky-cta stack" style={{ gap: 10 }}>
         {closed ? (
-          <a href="#/" className="btn btn-primary btn-block">Ver mis salidas</a>
+          <>
+            <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Se la juegan?</button>
+            <a href="#/" className="btn btn-ghost btn-block">Ver mis salidas</a>
+          </>
         ) : done ? (
           <>
             <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
@@ -214,7 +231,10 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             )}
           </>
         ) : (
-          <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
+          <>
+            <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
+            <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Minijuegos</button>
+          </>
         )}
       </div>
 
@@ -225,6 +245,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
             <p className="code">{bill.code}</p>
             <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
+            {shareLink}
             <button className="btn btn-ghost btn-block" onClick={() => setShowQr(false)}>Listo</button>
           </div>
         </div>

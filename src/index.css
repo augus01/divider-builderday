@@ -250,13 +250,13 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
   .mesa-qr-card { display: block; flex: 0 1 300px; min-width: 260px; border: 1px solid var(--line); border-radius: var(--r-xl); padding: 24px; }
   .mesa-main { flex: 1 1 440px; min-width: 0; }
   .mesa-side { flex: 0 1 340px; min-width: 280px; display: flex; flex-direction: column; gap: 16px; }
-  .falta-mobile, .tu-parte { display: none; }
+  .falta-mobile, .tu-parte, .cada-uno-mobile { display: none; }
   .mesa-qr-btn { display: none !important; }
   .mesa-title { display: block !important; }
 }
 .mesa-title { display: none; padding: 12px 0 8px; }
 .mesa-title h1 { font-size: 48px; line-height: 1.04; letter-spacing: -.035em; }
-.debe-row { height: 56px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--panel-line); }
+.debe-row { min-height: 56px; padding: 8px 0; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--panel-line); }
 .debe-row:last-child { border-bottom: 0; }
 .avatar { width: 36px; height: 36px; border-radius: var(--r-pill); background: var(--panel-line); display: grid; place-items: center; font-size: 14px; font-weight: 500; flex: none; }
 .avatar.me { background: var(--menta); color: var(--ink); font-weight: 600; }
