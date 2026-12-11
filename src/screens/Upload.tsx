@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { compressImage } from "../lib/format";
 import { go } from "../App";
+import { loadDemoReceipt } from "../lib/demo";
 
 type Phase = "pick" | "uploading" | "reading";
 
@@ -60,7 +61,19 @@ export default function Upload({ billId, uid }: { billId: string; uid: string })
     }
   }
 
-  const props = { billId, phase, preview, error, read };
+  async function demo() {
+    setError(null);
+    setPhase("reading");
+    try {
+      await loadDemoReceipt(billId);
+      go(`/b/${billId}/revision`);
+    } catch (e) {
+      setPhase("pick");
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  const props = { billId, phase, preview, error, read, demo };
   return isMobile ? <CameraView {...props} /> : <DesktopView {...props} />;
 }
 
@@ -70,11 +83,12 @@ type ViewProps = {
   preview: string | null;
   error: string | null;
   read: (f: Blob | undefined) => void;
+  demo: () => void;
 };
 
 /* ---------------- Mobile: cámara en vivo ---------------- */
 
-function CameraView({ billId, phase, preview, error, read }: ViewProps) {
+function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [live, setLive] = useState(false);
@@ -150,6 +164,7 @@ function CameraView({ billId, phase, preview, error, read }: ViewProps) {
       <div className="cam-modes">
         <span className="on">Foto</span>
         <a href={`#/b/${billId}/revision`}>Anotar a mano</a>
+        <button type="button" disabled={busy} onClick={() => { stop(); demo(); }}>Probar sin boleta</button>
       </div>
 
       <div className="cam-controls">
@@ -175,7 +190,7 @@ function CameraView({ billId, phase, preview, error, read }: ViewProps) {
 
 /* ---------------- Desktop: subir imagen ---------------- */
 
-function DesktopView({ billId, phase, preview, error, read }: ViewProps) {
+function DesktopView({ billId, phase, preview, error, read, demo }: ViewProps) {
   const [over, setOver] = useState(false);
   const busy = phase !== "pick";
 
@@ -233,6 +248,7 @@ function DesktopView({ billId, phase, preview, error, read }: ViewProps) {
       {error && <p className="drop-error" role="alert">No pudimos leerla: {error}. Prueba otra foto o anótala a mano.</p>}
 
       <a href={`#/b/${billId}/revision`} className="btn btn-ghost btn-block">Anotar a mano</a>
+      <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={demo}>Probar sin boleta (datos de ejemplo)</button>
     </main>
   );
 }
