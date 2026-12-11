@@ -53,7 +53,7 @@ export default function Salidas({ salidas }: { salidas: Salida[] }) {
         <header className="topbar salidas-top">
           <Brand />
           <div className="row" style={{ gap: 16 }}>
-            <button className="btn btn-ghost btn-sm salidas-code" onClick={() => nueva(true)} disabled={busy}>Probar sin boleta</button>
+            <button className="btn btn-brasa btn-sm salidas-code" onClick={() => nueva(true)} disabled={busy}>Probar sin boleta</button>
             <a href="#/unirse" className="btn btn-ghost btn-sm salidas-code">Tengo un código</a>
             <span className="salidas-desk">{cta("btn-md")}</span>
           </div>
