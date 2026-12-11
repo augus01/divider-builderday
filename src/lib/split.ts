@@ -1,7 +1,7 @@
 import type { Item } from "./supabase";
 
 export type Claim = { item_id: string; user_id: string; bill_id: string; shares: number };
-export type Member = { bill_id: string; user_id: string; name: string; is_host: boolean };
+export type Member = { bill_id: string; user_id: string; name: string; is_host: boolean; amount_due?: number | null };
 
 /** Reparte `total` (entero) según `weights` con el método del mayor resto. */
 export function largestRemainder(total: number, weights: number[]): number[] {

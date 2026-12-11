@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { money } from "../lib/format";
-import { computeSplit, type Claim } from "../lib/split";
+import { closingAmounts, computeSplit, type Claim } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
@@ -20,6 +20,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const { data, error, setData } = useTable(billId);
   const [showQr, setShowQr] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
   const split = useMemo(
     () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
@@ -37,8 +38,21 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const missingItems = split.itemCount - split.ownedCount;
   const done = split.itemCount > 0 && missingItems === 0;
   const tip = Math.round((myPart * bill.tip_pct) / 100);
+  const closed = bill.status === "closed";
+  const isHost = bill.host_id === uid;
+  const paidOf = (u: string) => members.find((m) => m.user_id === u)?.amount_due ?? 0;
+
+  async function closeBill() {
+    if (!split || closing) return;
+    if (!confirm("¿Cerrar la mesa? Lo que debe cada uno queda guardado y ya no se puede cambiar.")) return;
+    setClosing(true); setActionError(null);
+    const { error } = await supabase.rpc("close_bill", { b: billId, amounts: closingAmounts(split, members, bill.tip_pct) });
+    setClosing(false);
+    if (error) setActionError(error.message);
+  }
 
   async function toggle(itemId: string) {
+    if (closed) return;
     setActionError(null);
     const mine = claims.some((c) => c.item_id === itemId && c.user_id === uid);
     // Optimista: la mesa entera lo verá por Realtime.
@@ -71,7 +85,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
                 {!owners.length && <> · <span style={{ color: "var(--brasa-ink)" }}>Sin dueño</span></>}
               </p>
             </div>
-            {owners.length ? (
+            {closed ? (
+              <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label || "Sin dueño"}</span>
+            ) : owners.length ? (
               <button className="row-btn" onClick={() => toggle(it.id)}
                 aria-label={mine ? `Soltar ${it.name}` : `Sumarme a ${it.name}, que tiene ${label}`}
                 title={mine ? "Tocar para soltar" : "Tocar para compartirlo"}>
@@ -91,9 +107,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       <div className="row">
         <span className="dot" style={{ background: done ? "var(--menta)" : "var(--brasa)" }} />
         <div>
-          <p style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.3 }}>{done ? "Todo tiene dueño" : "Falta asignar"}</p>
+          <p style={{ fontSize: 15, fontWeight: 500, lineHeight: 1.3 }}>{closed ? "Mesa cerrada" : done ? "Todo tiene dueño" : "Falta asignar"}</p>
           <p className="ink-2" style={{ marginTop: 2, fontSize: 13 }}>
-            {done ? "La cuenta cuadra" : `${missingItems} ${missingItems === 1 ? "ítem" : "ítems"} sin dueño`}
+            {closed ? "Los montos quedaron guardados" : done ? "La cuenta cuadra" : `${missingItems} ${missingItems === 1 ? "ítem" : "ítems"} sin dueño`}
           </p>
         </div>
       </div>
@@ -113,8 +129,12 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </header>
 
       <div className="mesa-title">
-        <h1>Todos reclaman, la cuenta se arma.</h1>
-        <p className="lede" style={{ marginTop: 12 }}>La mesa ve los mismos montos en tiempo real. Cuando no quede nada sin dueño, se abre la ronda de juegos.</p>
+        <h1>{closed ? "La cuenta quedó cerrada." : "Todos reclaman, la cuenta se arma."}</h1>
+        <p className="lede" style={{ marginTop: 12 }}>
+          {closed
+            ? "Esto es lo que pagó cada uno, con propina. Queda guardado en Mis salidas."
+            : "La mesa ve los mismos montos en tiempo real. Cuando no quede nada sin dueño, se abre la ronda de juegos."}
+        </p>
       </div>
 
       <div className="mesa-grid">
@@ -127,11 +147,11 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
 
         <div className="mesa-main stack" style={{ gap: 16 }}>
           <section className="panel tu-parte" aria-label="Tu parte">
-            <h2 style={{ fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: "var(--on-panel-muted)", letterSpacing: ".005em" }}>Tu parte</h2>
-            <p className="num" style={{ marginTop: 8, fontSize: 64, fontWeight: 500, lineHeight: .95, letterSpacing: "-.045em" }}>{money(myPart, cur)}</p>
+            <h2 style={{ fontFamily: "var(--font-body)", fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: "var(--on-panel-muted)", letterSpacing: ".005em" }}>{closed ? "Pagaste" : "Tu parte"}</h2>
+            <p className="num" style={{ marginTop: 8, fontSize: 64, fontWeight: 500, lineHeight: .95, letterSpacing: "-.045em" }}>{money(closed ? paidOf(uid) : myPart, cur)}</p>
             <p style={{ marginTop: 10, fontSize: 14, lineHeight: 1.4, color: "var(--on-panel-muted)" }}>
-              {describe(split.lines[uid] ?? [])}
-              {myPart > 0 && bill.tip_pct > 0 && <> · con propina {bill.tip_pct}%: <span className="num" style={{ color: "var(--on-panel)" }}>{money(myPart + tip, cur)}</span></>}
+              {closed ? `${describe(split.lines[uid] ?? [])}${bill.tip_pct > 0 ? ` · incluye propina ${bill.tip_pct}%` : ""}` : describe(split.lines[uid] ?? [])}
+              {!closed && myPart > 0 && bill.tip_pct > 0 && <> · con propina {bill.tip_pct}%: <span className="num" style={{ color: "var(--on-panel)" }}>{money(myPart + tip, cur)}</span></>}
             </p>
             <div className="bar" style={{ marginTop: 18 }}><div style={{ width: `${pct}%` }} /></div>
             <div className="topbar" style={{ marginTop: 10, minHeight: 0 }}>
@@ -152,16 +172,16 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         <aside className="mesa-side">
           {falta}
           <section className="panel" style={{ padding: 24 }}>
-            <p className="eyebrow">Cada uno debe</p>
+            <p className="eyebrow">{closed ? "Cada uno pagó" : "Cada uno debe"}</p>
             <div style={{ marginTop: 12 }}>
               {members.map((m) => {
-                const owed = split.owed[m.user_id] ?? 0;
+                const owed = closed ? m.amount_due ?? 0 : split.owed[m.user_id] ?? 0;
                 const me = m.user_id === uid;
                 return (
                   <div key={m.user_id} className="debe-row">
                     <span className={`avatar${me ? " me" : ""}`} aria-hidden="true">{(me ? "Tú" : m.name).charAt(0).toUpperCase()}</span>
                     <span style={{ flex: 1, fontSize: 16, fontWeight: 500 }}>{me ? "Tú" : m.name}</span>
-                    {owed > 0
+                    {closed || owed > 0
                       ? <span className="num" style={{ fontSize: 18, fontWeight: 500 }}>{money(owed, cur)}</span>
                       : <span style={{ fontSize: 14, color: "var(--on-panel-muted)" }}>Eligiendo</span>}
                   </div>
@@ -175,8 +195,17 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </div>
 
       <div className="sticky-cta stack" style={{ gap: 10 }}>
-        {done ? (
-          <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
+        {closed ? (
+          <a href="#/" className="btn btn-primary btn-block">Ver mis salidas</a>
+        ) : done ? (
+          <>
+            <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
+            {isHost && (
+              <button className="btn btn-ghost btn-block" onClick={closeBill} disabled={closing}>
+                {closing ? "Cerrando…" : "Cerrar mesa"}
+              </button>
+            )}
+          </>
         ) : (
           <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
         )}

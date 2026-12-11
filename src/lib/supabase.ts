@@ -38,6 +38,8 @@ export type Bill = {
   tip_pct: number;
   receipt_path: string | null;
   parse_ok: boolean | null;
+  created_at?: string;
+  closed_at?: string | null;
 };
 
 export type Item = {
