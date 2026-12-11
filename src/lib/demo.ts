@@ -1,19 +1,19 @@
 import { supabase } from "./supabase";
 
-/** Lista de compras de ejemplo (una startup) para probar la app sin foto. Cuadra: ítems − descuento = total. */
+/** Suscripciones de IA de una startup (mensual, de ejemplo) para probar la app sin foto. Cuadra: ítems − descuento = total. */
 const ITEMS: [name: string, qty: number, unit: number][] = [
-  ["Pizzas para el demo day", 4, 12_990],
-  ["Café de grano 1 kg", 2, 14_500],
-  ["Energéticas x24", 1, 28_900],
-  ["Polerones con el logo", 5, 18_000],
-  ["Stickers del logo", 1, 15_000],
-  ["Dominio .ai (1 año)", 1, 72_000],
-  ["Adaptador USB-C a HDMI", 2, 9_990],
-  ["Post-its y plumones", 1, 8_490],
-  ["Pizarra blanca", 1, 34_990],
-  ["Cervezas para el after", 2, 16_990],
+  ["Claude Max", 1, 95_000],
+  ["ChatGPT Plus", 2, 19_000],
+  ["Cursor Pro", 3, 19_000],
+  ["GitHub Copilot Business", 3, 18_000],
+  ["Midjourney Standard", 1, 29_000],
+  ["ElevenLabs Creator", 1, 21_000],
+  ["Perplexity Pro", 2, 19_000],
+  ["Notion AI", 4, 9_500],
+  ["Gemini Advanced", 1, 19_000],
+  ["v0 Premium", 1, 19_000],
 ];
-const DISCOUNT: [name: string, amount: number] = ["Cupón primera compra", 20_000];
+const DISCOUNT: [name: string, amount: number] = ["Créditos de startup", 30_000];
 
 /** Carga la lista de ejemplo en la cuenta, como si la hubiera leído la IA. Cualquiera que entre a la mesa la puede marcar. */
 export async function loadDemoReceipt(billId: string) {
@@ -30,7 +30,7 @@ export async function loadDemoReceipt(billId: string) {
   const ins = await supabase.from("items").insert(rows);
   if (ins.error) throw ins.error;
   const upd = await supabase.from("bills").update({
-    status: "review", merchant: "Compras de la startup", currency: "CLP",
+    status: "review", merchant: "Suscripciones de IA", currency: "CLP",
     subtotal, discount_total: -DISCOUNT[1], total, parse_ok: true,
   }).eq("id", billId);
   if (upd.error) throw upd.error;
