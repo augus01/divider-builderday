@@ -14,6 +14,7 @@ const BETS = [
   ["Recargo de 5 a 20%", "El último paga un poco más y los demás reciben ese descuento."],
   ["Invita la próxima", "La próxima ronda, el café o los helados corren por su cuenta."],
   ["Un reto", "Apodo oficial, mímica exprés o un brindis de 15 segundos."],
+  ["La ruleta", "Gira entre los castigos que fija el anfitrión de la cuenta."],
 ];
 const EXAMPLE = [["Ana", "$38.200"], ["Tú", "$52.400"], ["Diego", "$52.000"], ["Sofi", null]] as const;
 /** [título, texto corto (móvil), texto largo (escritorio)] */

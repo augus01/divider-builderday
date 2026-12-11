@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 
-export type CastigoKind = "none" | "recargo" | "ronda" | "reto";
-export type Castigo = { kind: CastigoKind; pct: number; ts: number };
+export type CastigoKind = "none" | "recargo" | "ronda" | "reto" | "ruleta";
+export type GameKind = "reflejos" | "pulso" | "latido";
+/** Lo que elige la mesa: juego, castigo y, para la ruleta, los castigos que fijó el anfitrión. */
+export type Castigo = { kind: CastigoKind; pct: number; ts: number; game?: GameKind; ruleta?: string[] };
 export type Player = { uid: string; name: string; in: boolean; ms: number | null; castigo: Castigo };
 type Mine = Omit<Player, "uid" | "name">;
 
-const DEFAULT: Mine = { in: false, ms: null, castigo: { kind: "none", pct: 10, ts: 0 } };
+const DEFAULT: Mine = { in: false, ms: null, castigo: { kind: "none", pct: 10, ts: 0, game: "reflejos", ruleta: [] } };
 const key = (billId: string) => `divider:ronda:${billId}`;
 function load(billId: string): Mine {
   try { return { ...DEFAULT, ...JSON.parse(sessionStorage.getItem(key(billId)) ?? "{}") }; } catch { return DEFAULT; }
@@ -54,7 +56,8 @@ export function useRound(billId: string, uid: string, name: string) {
     mine,
     players: all,
     castigo,
-    setCastigo: (c: Omit<Castigo, "ts">) => update({ castigo: { ...c, ts: Date.now() } }),
+    game: (castigo.game ?? "reflejos") as GameKind,
+    setCastigo: (c: Partial<Omit<Castigo, "ts">>) => update({ castigo: { ...castigo, ...c, ts: Date.now() } }),
     setIn: (v: boolean) => update({ in: v }),
     setMs: (ms: number | null) => update({ ms }),
   };
@@ -66,3 +69,20 @@ export const RETOS = [
   ["Mímica exprés", "Representa una película en 20 segundos, sin hablar."],
   ["Brindis de 15 s", "Se para y dedica un brindis a la mesa."],
 ] as const;
+
+export const GAMES: Record<GameKind, { t: string; d: string; unit: string; max: number; min: number; ranked: boolean }> = {
+  reflejos: { t: "Reflejos", d: "Toca lo más rápido posible cuando aparece la señal", unit: "ms", min: 100, max: 3000, ranked: true },
+  pulso: { t: "Pulso", d: "Para el reloj en los 5 segundos exactos, a ciegas", unit: "ms de error", min: 0, max: 5000, ranked: true },
+  latido: { t: "Latido de mesa", d: "Todos tocan al ritmo. Cooperativo: sin perdedor", unit: "ms de desfase", min: 0, max: 1000, ranked: false },
+};
+
+/** Valida que el tiempo sea plausible para el juego (fuera de rango no cuenta). */
+export const plausible = (g: GameKind, ms: number | null) => ms != null && ms >= GAMES[g].min && ms <= GAMES[g].max;
+
+export const DEFAULT_RULETA = ["Paga el postre", "Canta el coro de una canción", "Brindis de 15 s", "Lleva a alguien a casa"];
+
+/** Mismo resultado en todos los teléfonos: depende de la mesa y de la elección vigente. */
+export function spinIndex(billId: string, ts: number, n: number) {
+  const h = [...`${billId}:${ts}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return n ? h % n : 0;
+}
