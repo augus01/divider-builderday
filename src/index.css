@@ -348,6 +348,20 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .cam-gallery:focus-within, .cam-shutter:focus-within { outline: 2px solid var(--menta); outline-offset: 3px; }
 .cam-step { margin-top: 12px; text-align: center; font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; color: var(--on-panel-muted); }
 @media (min-width: 600px) { .cam { max-width: 480px; margin: 0 auto; } }
+.cam-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+button.cam-shutter { appearance: none; background: none; padding: 0; }
+
+/* Subir boleta en desktop */
+.up-desk { max-width: 560px; padding-top: 32px; }
+.drop { position: relative; display: grid; place-items: center; min-height: 340px; border: 2px dashed var(--line-strong); border-radius: var(--r-xl); background: var(--surface); cursor: pointer; overflow: hidden; text-align: center; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over { border-color: var(--menta); background: var(--menta-soft); }
+.drop.off { cursor: default; }
+.drop:focus-within { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.drop img { display: block; max-width: 100%; max-height: 460px; object-fit: contain; }
+.drop-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 20px; font-size: 15px; }
+.drop-empty .muted { font-size: 13px; }
+.drop-icon { width: 56px; height: 56px; border-radius: var(--r-pill); background: var(--canvas); display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 4px; }
+.drop-error { font-size: 14px; color: var(--brasa-ink); text-align: center; }
 
 /* ---------- Pasos 2 y 3 (Verificar, QR) ---------- */
 .step-top { display: flex; align-items: center; justify-content: space-between; height: 44px; margin-left: -8px; }
@@ -374,3 +388,33 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .btn-48 { height: 48px; font-size: 15px; padding: 0 12px; }
 .pill-wait { border: 1px dashed #c9c9cf; color: var(--muted); font-weight: 400; }
 .pill.lg { height: 36px; padding: 0 14px; font-size: 14px; }
+
+/* ---------- Mis salidas ---------- */
+.salidas { min-height: 100dvh; display: flex; flex-direction: column; }
+.salidas > .wide { width: 100%; box-sizing: border-box; flex: 1; display: flex; flex-direction: column; padding-top: 20px; padding-bottom: 24px; }
+.salidas-head { padding: 20px 0 24px; }
+.salidas-head h1 { font-size: 34px; line-height: 1.05; letter-spacing: -.035em; }
+.salidas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.salida-live { display: block; color: var(--on-panel); padding: 18px 20px; }
+.salida-live-title { margin: 12px 0 14px; font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+.salida-live .bar { height: 6px; }
+.salida-live-amt { font-size: 15px; font-weight: 500; white-space: nowrap; }
+.salida-row { color: var(--ink); }
+.salida-total { flex: 0 0 110px; text-align: right; font-size: 16px; }
+.salidas-desk { display: none; }
+.salidas-code { height: 32px; padding: 0 12px; }
+.salidas .sticky-cta { padding-top: 24px; }
+@media (min-width: 900px) {
+  .salidas-desk { display: inline; }
+  p.salidas-desk { display: block; margin-top: 12px; }
+  .salidas-mob { display: none; }
+  .salidas-top { min-height: 80px; }
+  .salidas-code { height: 44px; padding: 0 20px; font-size: 15px; }
+  .salidas-head { padding: 28px 0 32px; }
+  .salidas-head h1 { font-size: 48px; line-height: 1.04; }
+  .salida-live { padding: 24px; }
+  .salida-live-title { margin: 14px 0 18px; font-size: 28px; letter-spacing: -.025em; }
+  .salida-live .bar { height: 8px; }
+  .salida-live-amt { font-size: 17px; }
+  .salida-row { padding: 12px 20px; gap: 24px; }
+}

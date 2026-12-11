@@ -10,10 +10,13 @@ import Ronda from "./screens/Ronda";
 import Reflejos from "./screens/Reflejos";
 import Ranking from "./screens/Ranking";
 import Invitar from "./screens/Invitar";
+import Salidas from "./screens/Salidas";
+import { hasStoredSession, useSalidas } from "./lib/useSalidas";
 
 type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking";
 type Route =
   | { name: "home" }
+  | { name: "landing" }
   | { name: "join"; code?: string }
   | { name: BillView; billId: string };
 
@@ -24,6 +27,7 @@ const VIEWS: Record<string, BillView> = {
 function parseHash(): Route {
   const [, a, b, view] = location.hash.replace(/^#/, "").split("/");
   if (a === "unirse") return { name: "join" };
+  if (a === "inicio") return { name: "landing" };
   if (a === "m" && b) return { name: "join", code: b };
   if (a === "b" && b) return { name: VIEWS[view ?? ""] ?? "table", billId: b };
   return { name: "home" };
@@ -38,6 +42,8 @@ export default function App() {
   const [route, setRoute] = useState<Route>(parseHash);
   const [uid, setUid] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const { salidas, loading: loadingSalidas } = useSalidas(route.name === "home" ? uid : null);
+  const [returning] = useState(hasStoredSession);
 
   useEffect(() => {
     const onHash = () => { setRoute(parseHash()); window.scrollTo(0, 0); };
@@ -47,7 +53,15 @@ export default function App() {
   }, []);
 
   // La portada no necesita sesión: se muestra siempre, pase lo que pase con la sesión.
-  if (route.name === "home") return <Home />;
+  // Quien ya tiene salidas ve su lista; el resto, la portada.
+  if (route.name === "home") {
+    if (salidas.length) return <Salidas salidas={salidas} />;
+    if (returning && !authError && (!uid || loadingSalidas)) {
+      return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando tus salidas…</div></main>;
+    }
+    return <Home />;
+  }
+  if (route.name === "landing") return <Home />;
 
   if (authError) {
     return (
