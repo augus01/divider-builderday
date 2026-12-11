@@ -63,10 +63,10 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
 }
 
 /** Recargo: el último paga `pct`% del total de la mesa y el resto lo recibe de descuento. */
-export function surcharge(tableTotal: number, pct: number, players: number) {
-  const extra = Math.round((tableTotal * pct) / 100);
-  const others = Math.max(1, players - 1);
-  return { extra, each: Math.floor(extra / others) };
+/** Recargo sobre lo que suma el perdedor; se reparte parejo como descuento entre los demás. */
+export function surcharge(loserTotal: number, pct: number, others: number) {
+  const extra = Math.round((loserTotal * pct) / 100);
+  return { extra, each: Math.floor(extra / Math.max(1, others)) };
 }
 
 /** Monto final que paga cada miembro al cerrar la mesa: lo que debe + su propina redondeada. */

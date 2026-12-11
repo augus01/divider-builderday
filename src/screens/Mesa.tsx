@@ -6,6 +6,13 @@ import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
+import { useRound, useFollowHost } from "../lib/useRound";
+
+/** Los invitados entran solos al juego cuando el anfitrión lo inicia. */
+function FollowHost({ billId, uid, name }: { billId: string; uid: string; name: string }) {
+  useFollowHost(useRound(billId, uid, name), billId, go);
+  return null;
+}
 
 function names(list: string[]) {
   if (list.length <= 1) return list[0] ?? "";
@@ -159,6 +166,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
 
   return (
     <main className="app mesa-page">
+      {!isHost && <FollowHost billId={billId} uid={uid} name={members.find((m) => m.user_id === uid)?.name ?? "Invitado"} />}
       <header className="topbar">
         <Brand />
         <div className="row" style={{ gap: 12 }}>
@@ -233,7 +241,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         ) : (
           <>
             <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
-            <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Minijuegos</button>
+            {isHost && <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Minijuegos</button>}
           </>
         )}
       </div>

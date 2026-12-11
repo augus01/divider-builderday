@@ -11,10 +11,7 @@ const STEPS = [
 ];
 const GAMES = [["Reflejos", "Toca primero"], ["Pulso", "Para en el segundo exacto"], ["Latido de mesa", "Todos juntos"]];
 const BETS = [
-  ["Recargo de 5 a 20%", "El último paga un poco más y los demás reciben ese descuento."],
-  ["Invita la próxima", "La próxima ronda, el café o los helados corren por su cuenta."],
-  ["Un reto", "Apodo oficial, mímica exprés o un brindis de 15 segundos."],
-  ["La ruleta", "Gira entre los castigos que fija el anfitrión de la cuenta."],
+  ["Recargo de 5 a 20%", "El último paga ese % extra sobre lo que sumó; los demás se reparten ese descuento."],
 ];
 const EXAMPLE = [["Ana", "$38.200"], ["Tú", "$52.400"], ["Diego", "$52.000"], ["Sofi", null]] as const;
 /** [título, texto corto (móvil), texto largo (escritorio)] */
@@ -165,7 +162,7 @@ export default function Home() {
             </div>
           </div>
           <div>
-            <p className="eyebrow" style={{ margin: "28px 0 12px" }}>Elijan la apuesta</p>
+            <p className="eyebrow" style={{ margin: "28px 0 12px" }}>La apuesta</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {BETS.map(([t, d]) => <div key={t} className="bet"><p>{t}</p><p>{d}</p></div>)}
             </div>

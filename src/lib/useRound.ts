@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 
-export type CastigoKind = "none" | "recargo" | "ronda" | "reto" | "ruleta";
+export type CastigoKind = "none" | "recargo";
 export type GameKind = "reflejos" | "pulso" | "latido";
-/** Lo que elige la mesa: juego, castigo y, para la ruleta, los castigos que fijó el anfitrión. */
-export type Castigo = { kind: CastigoKind; pct: number; ts: number; game?: GameKind; ruleta?: string[] };
-export type Player = { uid: string; name: string; in: boolean; ms: number | null; castigo: Castigo };
+/** Lo que elige el anfitrión: juego, castigo (sin castigo o recargo %) y cuándo lo inició. */
+export type Castigo = { kind: CastigoKind; pct: number; ts: number; game?: GameKind; started?: number };
+export type Player = { uid: string; name: string; in: boolean; ms: number | null; castigo: Castigo; seen?: number };
 type Mine = Omit<Player, "uid" | "name">;
 
-const DEFAULT: Mine = { in: false, ms: null, castigo: { kind: "none", pct: 10, ts: 0, game: "reflejos", ruleta: [] } };
+const DEFAULT: Mine = { in: false, ms: null, castigo: { kind: "none", pct: 10, ts: 0, game: "reflejos" } };
 const key = (billId: string) => `divider:ronda:${billId}`;
 function load(billId: string): Mine {
   try { return { ...DEFAULT, ...JSON.parse(sessionStorage.getItem(key(billId)) ?? "{}") }; } catch { return DEFAULT; }
@@ -60,15 +60,22 @@ export function useRound(billId: string, uid: string, name: string) {
     setCastigo: (c: Partial<Omit<Castigo, "ts">>) => update({ castigo: { ...castigo, ...c, ts: Date.now() } }),
     setIn: (v: boolean) => update({ in: v }),
     setMs: (ms: number | null) => update({ ms }),
+    /** El anfitrión inicia el juego: todos los teléfonos de la mesa entran solos. */
+    start: (patch: Partial<Omit<Castigo, "ts">> = {}) => { const t = Date.now(); update({ in: true, ms: null, seen: t, castigo: { ...castigo, ...patch, started: t, ts: t } }); },
+    /** Marca un inicio como visto y entra al juego. */
+    join: (t: number) => update({ in: true, ms: null, seen: t }),
   };
 }
 
-export const RETOS = [
-  ["Apodo oficial", "La mesa le pone un apodo y lo usa toda la noche."],
-  ["Ni sí ni no", "Dos minutos respondiendo sin decir sí ni no."],
-  ["Mímica exprés", "Representa una película en 20 segundos, sin hablar."],
-  ["Brindis de 15 s", "Se para y dedica un brindis a la mesa."],
-] as const;
+/** Si el anfitrión inició un juego nuevo, entra solo. */
+export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go: (p: string) => void) {
+  const started = r.castigo.started ?? 0;
+  const seen = r.mine.seen ?? 0;
+  useEffect(() => {
+    if (started > seen && Date.now() - started < 10 * 60_000) { r.join(started); go(`/b/${billId}/reflejos`); }
+  }, [started, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 
 export const GAMES: Record<GameKind, { t: string; d: string; unit: string; max: number; min: number; ranked: boolean }> = {
   reflejos: { t: "Reflejos", d: "Toca lo más rápido posible cuando aparece la señal", unit: "ms", min: 100, max: 3000, ranked: true },
@@ -79,10 +86,4 @@ export const GAMES: Record<GameKind, { t: string; d: string; unit: string; max: 
 /** Valida que el tiempo sea plausible para el juego (fuera de rango no cuenta). */
 export const plausible = (g: GameKind, ms: number | null) => ms != null && ms >= GAMES[g].min && ms <= GAMES[g].max;
 
-export const DEFAULT_RULETA = ["Paga el postre", "Canta el coro de una canción", "Brindis de 15 s", "Lleva a alguien a casa"];
 
-/** Mismo resultado en todos los teléfonos: depende de la mesa y de la elección vigente. */
-export function spinIndex(billId: string, ts: number, n: number) {
-  const h = [...`${billId}:${ts}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  return n ? h % n : 0;
-}
