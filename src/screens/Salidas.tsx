@@ -3,6 +3,7 @@ import { supabase, type Bill } from "../lib/supabase";
 import { money, storedName } from "../lib/format";
 import type { Salida } from "../lib/useSalidas";
 import { go } from "../App";
+import { loadDemoReceipt } from "../lib/demo";
 import { Brand } from "../components/Logo";
 
 const Plus = ({ size = 20 }: { size?: number }) => (
@@ -23,18 +24,25 @@ export default function Salidas({ salidas }: { salidas: Salida[] }) {
   const open = salidas.filter((s) => s.status !== "closed");
   const past = salidas.filter((s) => s.status === "closed");
 
-  async function nueva() {
+  async function nueva(demo = false) {
     const name = storedName.get().trim();
     if (!name) return go("/inicio");
     setBusy(true); setError(null);
-    const { data, error } = await supabase.rpc("create_bill", { host_name: name });
-    setBusy(false);
-    if (error) return setError(error.message);
-    go(`/b/${(data as Bill).id}/boleta`);
+    try {
+      const { data, error } = await supabase.rpc("create_bill", { host_name: name });
+      if (error) throw error;
+      const id = (data as Bill).id;
+      if (demo) await loadDemoReceipt(id);
+      go(`/b/${id}/${demo ? "revision" : "boleta"}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   const cta = (cls: string) => (
-    <button className={`btn btn-primary ${cls}`} onClick={nueva} disabled={busy}>
+    <button className={`btn btn-primary ${cls}`} onClick={() => nueva()} disabled={busy}>
       <Plus size={cls.includes("btn-md") ? 18 : 20} />{busy ? "Creando…" : "Nueva salida"}
     </button>
   );
@@ -45,6 +53,7 @@ export default function Salidas({ salidas }: { salidas: Salida[] }) {
         <header className="topbar salidas-top">
           <Brand />
           <div className="row" style={{ gap: 16 }}>
+            <button className="btn btn-ghost btn-sm salidas-code" onClick={() => nueva(true)} disabled={busy}>Probar sin boleta</button>
             <a href="#/unirse" className="btn btn-ghost btn-sm salidas-code">Tengo un código</a>
             <span className="salidas-desk">{cta("btn-md")}</span>
           </div>

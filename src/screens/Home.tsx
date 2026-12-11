@@ -2,6 +2,7 @@ import { useState, type MouseEvent } from "react";
 import { ensureSession, supabase, type Bill } from "../lib/supabase";
 import { storedName } from "../lib/format";
 import { go } from "../App";
+import { loadDemoReceipt } from "../lib/demo";
 import { Brand, ColorMark } from "../components/Logo";
 
 const STEPS = [
@@ -36,6 +37,7 @@ export default function Home() {
   const [name, setName] = useState(storedName.get());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
 
   async function newBill() {
     const n = name.trim();
@@ -44,12 +46,18 @@ export default function Home() {
     storedName.set(n);
     try { await ensureSession(); } catch (e) { setBusy(false); return setError(e instanceof Error ? e.message : String(e)); }
     const { data, error } = await supabase.rpc("create_bill", { host_name: n });
+    if (error) { setBusy(false); return setError(error.message); }
+    const id = (data as Bill).id;
+    if (demo) {
+      try { await loadDemoReceipt(id); } catch (e) { setBusy(false); return setError(e instanceof Error ? e.message : String(e)); }
+      setBusy(false);
+      return go(`/b/${id}/revision`);
+    }
     setBusy(false);
-    if (error) return setError(error.message);
-    go(`/b/${(data as Bill).id}/boleta`);
+    go(`/b/${id}/boleta`);
   }
 
-  const start = () => { setError(null); setAsking(true); };
+  const start = (withDemo = false) => { setError(null); setDemo(withDemo); setAsking(true); };
 
   return (
     <div className="home">
@@ -73,7 +81,8 @@ export default function Home() {
               La comida, el asado, el viaje o el regalo de cumpleaños. Nadie hace de cobrador ni saca la calculadora: cada uno marca lo suyo<span className="show-d"> desde su teléfono</span> y la cuenta se arma sola, a la vista de todos.
             </p>
             <div className="hero-ctas" style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 12 }}>
-              <button className="btn btn-primary" onClick={start}>Crear una cuenta</button>
+              <button className="btn btn-primary" onClick={() => start()}>Crear una cuenta</button>
+              <button className="btn btn-ghost" onClick={() => start(true)}>Probar sin boleta</button>
               <a href="#/unirse" className="btn btn-ghost">Tengo un código</a>
               <p className="eyebrow show-m" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
               <p className="eyebrow show-d" style={{ fontSize: 13 }}>Sin registrarte · Entras con un QR o un link</p>
@@ -175,7 +184,7 @@ export default function Home() {
 
         <section className="final-cta" style={{ marginTop: 40, paddingBottom: 32, display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 className="sec">La próxima cuenta, que sea de todos.</h2>
-          <div><button className="btn btn-primary btn-block" onClick={start}>Crear una cuenta</button></div>
+          <div><button className="btn btn-primary btn-block" onClick={() => start()}>Crear una cuenta</button></div>
           <p className="eyebrow" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
         </section>
       </div>
@@ -185,7 +194,7 @@ export default function Home() {
           <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title"
             onSubmit={(e) => { e.preventDefault(); void newBill(); }}>
             <h2 id="ask-title" style={{ fontSize: 28, letterSpacing: "-.03em" }}>¿Cómo te llamas?</h2>
-            <p className="lede" style={{ fontSize: 15 }}>Así te ve la mesa. Después fotografías la boleta.</p>
+            <p className="lede" style={{ fontSize: 15 }}>{demo ? "Así te ve la mesa. Cargamos una boleta de ejemplo para que pruebes." : "Así te ve la mesa. Después fotografías la boleta."}</p>
             <label className="field-label">
               <span className="eyebrow">Tu nombre</span>
               <input className="field" autoFocus value={name} maxLength={40} placeholder="Ej: Cata" autoComplete="given-name"
