@@ -4,6 +4,7 @@ import { storedName } from "../lib/format";
 import { go } from "../App";
 import { loadDemoReceipt } from "../lib/demo";
 import { Brand, ColorMark } from "../components/Logo";
+import { ModalSheet } from "../components/ModalSheet";
 
 const STEPS = [
   ["01", "Suben los gastos", "Una foto de la boleta o anotados a mano, de una salida o de un viaje entero."],
@@ -33,7 +34,7 @@ const SCREENS = [
 const scrollTo = (id: string) => (e: MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }); };
 
 export default function Home({ hasSession }: { hasSession: boolean }) {
-  const [asking, setAsking] = useState(false);
+  const [askTrigger, setAskTrigger] = useState<HTMLButtonElement | null>(null);
   const [name, setName] = useState(storedName.get());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +58,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
     go(`/b/${id}/boleta`);
   }
 
-  const start = (withDemo = false) => { setError(null); setDemo(withDemo); setAsking(true); };
+  const start = (trigger: HTMLButtonElement, withDemo = false) => { setError(null); setDemo(withDemo); setAskTrigger(trigger); };
 
   return (
     <div className="home">
@@ -81,8 +82,8 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
               La comida, el asado, el viaje o el regalo de cumpleaños. Nadie hace de cobrador ni saca la calculadora: cada uno marca lo suyo<span className="show-d"> desde su teléfono</span> y la cuenta se arma sola, a la vista de todos.
             </p>
             <div className="hero-ctas" style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 12 }}>
-              <button className="btn btn-primary" onClick={() => start()}>Crear una cuenta</button>
-              <button className="btn btn-brasa" onClick={() => start(true)}>Probar sin boleta</button>
+              <button className="btn btn-primary" aria-haspopup="dialog" onClick={(e) => start(e.currentTarget)}>Crear una cuenta</button>
+              <button className="btn btn-brasa" aria-haspopup="dialog" onClick={(e) => start(e.currentTarget, true)}>Probar sin boleta</button>
               <a href="#/unirse" className="btn btn-ghost">Tengo un código</a>
               <p className="eyebrow show-m" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
               <p className="eyebrow show-d" style={{ fontSize: 13 }}>Sin registrarte · Entras con un QR o un link</p>
@@ -185,29 +186,28 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
 
         <section className="final-cta" style={{ marginTop: 40, paddingBottom: 32, display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 className="sec">La próxima cuenta, que sea de todos.</h2>
-          <div><button className="btn btn-primary btn-block" onClick={() => start()}>Crear una cuenta</button></div>
+          <div><button className="btn btn-primary btn-block" aria-haspopup="dialog" onClick={(e) => start(e.currentTarget)}>Crear una cuenta</button></div>
           <p className="eyebrow" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
         </section>
       </div>
 
-      {asking && (
-        <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && !busy && setAsking(false)}>
-          <form className="sheet" role="dialog" aria-modal="true" aria-labelledby="ask-title"
-            onSubmit={(e) => { e.preventDefault(); void newBill(); }}>
+      {askTrigger && (
+        <ModalSheet labelledBy="ask-title" trigger={askTrigger} onDismiss={() => setAskTrigger(null)} dismissible={!busy}>
+          <form className="sheet" onSubmit={(e) => { e.preventDefault(); void newBill(); }}>
             <h2 id="ask-title" style={{ fontSize: 28, letterSpacing: "-.03em" }}>¿Cómo te llamas?</h2>
             <p className="lede" style={{ fontSize: 15 }}>{demo ? "Así te ve la mesa. Cargamos las suscripciones de IA de una startup para que las dividas con tu equipo." : "Así te ve la mesa. Después fotografías la boleta."}</p>
             <label className="field-label">
               <span className="eyebrow">Tu nombre</span>
-              <input className="field" autoFocus value={name} maxLength={40} placeholder="Ej: Cata" autoComplete="given-name"
+              <input className="field" data-sheet-focus value={name} maxLength={40} placeholder="Ej: Cata" autoComplete="given-name"
                 onChange={(e) => setName(e.target.value)} />
             </label>
             {error && <div className="error">{error}</div>}
             <button className="btn btn-primary btn-block" type="submit" disabled={busy}>
               {busy && <span className="spinner" />} Abrir la mesa
             </button>
-            <button className="btn btn-ghost btn-block" type="button" onClick={() => setAsking(false)} disabled={busy}>Cancelar</button>
+            <button className="btn btn-ghost btn-block" type="button" onClick={() => setAskTrigger(null)} disabled={busy}>Cancelar</button>
           </form>
-        </div>
+        </ModalSheet>
       )}
     </div>
   );
