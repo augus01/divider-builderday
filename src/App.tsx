@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { ensureSession } from "./lib/supabase";
 import { Brand } from "./components/Logo";
 import Home from "./screens/Home";
-import Join from "./screens/Join";
-import Upload from "./screens/Upload";
-import Review from "./screens/Review";
-import Mesa from "./screens/Mesa";
-import Ronda from "./screens/Ronda";
-import Reflejos from "./screens/Reflejos";
-import Ranking from "./screens/Ranking";
-import Invitar from "./screens/Invitar";
-import Salidas from "./screens/Salidas";
+
+const Join = lazy(() => import("./screens/Join"));
+const Upload = lazy(() => import("./screens/Upload"));
+const Review = lazy(() => import("./screens/Review"));
+const Mesa = lazy(() => import("./screens/Mesa"));
+const Ronda = lazy(() => import("./screens/Ronda"));
+const Reflejos = lazy(() => import("./screens/Reflejos"));
+const Ranking = lazy(() => import("./screens/Ranking"));
+const Invitar = lazy(() => import("./screens/Invitar"));
+const Salidas = lazy(() => import("./screens/Salidas"));
 
 type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
 type Route =
@@ -38,6 +39,15 @@ export const go = (path: string) => { location.hash = path; };
 /** Logo + nombre, enlazado al inicio. */
 export const Wordmark = () => <Brand />;
 
+function LoadingScreen({ message }: { message: string }) {
+  return (
+    <main className="app">
+      <header className="topbar"><Brand /></header>
+      <div className="row muted" role="status"><span className="spinner" aria-hidden="true" /> {message}</div>
+    </main>
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState<Route>(parseHash);
   const [uid, setUid] = useState<string | null>(null);
@@ -61,10 +71,16 @@ export default function App() {
       </main>
     );
   }
-  if (!uid) {
-    return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Preparando la mesa…</div></main>;
-  }
+  if (!uid) return <LoadingScreen message="Preparando la mesa…" />;
 
+  return (
+    <Suspense fallback={<LoadingScreen message="Cargando pantalla…" />}>
+      {renderScreen(route, uid)}
+    </Suspense>
+  );
+}
+
+function renderScreen(route: Exclude<Route, { name: "landing" }>, uid: string) {
   switch (route.name) {
     case "salidas": return <Salidas uid={uid} />;
     case "join": return <Join code={route.code} />;
