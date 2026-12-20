@@ -9,7 +9,7 @@ import { Brand } from "../components/Logo";
 
 type Tab = "round" | "table";
 
-export default function Ranking({ billId, uid }: { billId: string; uid: string }) {
+export default function Ranking({ billId, uid, resultsOnly = false }: { billId: string; uid: string; resultsOnly?: boolean }) {
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
   if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
@@ -21,6 +21,7 @@ export default function Ranking({ billId, uid }: { billId: string; uid: string }
       billId={billId}
       uid={uid}
       isHost={data.bill.host_id === uid}
+      resultsOnly={resultsOnly}
       name={me.name}
       code={data.bill.code}
       members={data.members}
@@ -30,8 +31,8 @@ export default function Ranking({ billId, uid }: { billId: string; uid: string }
   );
 }
 
-function View({ billId, uid, isHost, name, code, members, parts, currency }: {
-  billId: string; uid: string; isHost: boolean; name: string; code: string; members: Member[]; parts: Record<string, number>; currency: string;
+function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, currency }: {
+  billId: string; uid: string; isHost: boolean; resultsOnly: boolean; name: string; code: string; members: Member[]; parts: Record<string, number>; currency: string;
 }) {
   const r = useRound(billId, uid, name);
   const [tab, setTab] = useState<Tab>("round");
@@ -39,8 +40,9 @@ function View({ billId, uid, isHost, name, code, members, parts, currency }: {
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
 
-  useFollowHost(r, billId, go);
+  useFollowHost(r, billId, go, !resultsOnly);
 
+  const canLaunch = isHost && !resultsOnly;
   const label = (u: string, n: string) => (u === uid ? "Tú" : n);
 
   if (r.loading) {
@@ -61,7 +63,7 @@ function View({ billId, uid, isHost, name, code, members, parts, currency }: {
           <p className="lede" style={{ marginTop: 10 }}>Todavía no han jugado ninguna ronda en esta mesa.</p>
         </div>
         <div className="stack" style={{ marginTop: "auto", gap: 12 }}>
-          <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Ir a minijuegos</button>
+          {canLaunch && <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Ir a minijuegos</button>}
           <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}`)}>Volver a la cuenta</button>
         </div>
       </main>
@@ -131,7 +133,7 @@ function View({ billId, uid, isHost, name, code, members, parts, currency }: {
 
       {tab === "round" ? (
         <>
-          {!myRoundScore && isLatest && (
+          {!resultsOnly && !myRoundScore && isLatest && (
             <button
               className="btn btn-primary btn-block"
               onClick={() => { markRoundSeen(billId, activeRound.id); go(`/b/${billId}/reflejos`); }}
@@ -290,7 +292,7 @@ function View({ billId, uid, isHost, name, code, members, parts, currency }: {
       <div className="stack" style={{ marginTop: "auto", gap: 12 }}>
         {surchargeInfo && <p className="eyebrow">El castigo se aplica una sola vez</p>}
         <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}`)}>Ver la cuenta final</button>
-        {isHost && (
+        {canLaunch && (
           <div className="row" style={{ gap: 10 }}>
             <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => go(`/b/${billId}/ronda`)}>
               Elegir juego

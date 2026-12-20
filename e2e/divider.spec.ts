@@ -242,6 +242,12 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
     await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Ir a la cuenta" }).click();
 
+    await guest.getByRole("button", { name: "Minijuegos", exact: true }).click();
+    await expect(guest.getByRole("heading", { name: "Ranking" })).toBeVisible();
+    await expect(guest.getByText("Todavía no han jugado ninguna ronda en esta mesa.")).toBeVisible();
+    await expect(guest.getByRole("button", { name: /Iniciar juego|Ir a minijuegos/ })).toHaveCount(0);
+    await guest.getByRole("button", { name: "Volver a la cuenta" }).click();
+
     await item(page, "Pizza").getByRole("button", { name: "Reclamar" }).click();
     await item(guest, "Jugo").getByRole("button", { name: "Reclamar" }).click();
 
@@ -314,6 +320,27 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
     await expect(tableList).toContainText("Pablo");
     await expect(tableList).toContainText("2 rondas");
     await expect(page.getByText("Historial de rondas")).toBeVisible();
+
+    await guest.getByRole("button", { name: "Ver resultado de la mesa" }).click();
+    await guest.getByRole("button", { name: "Ver la cuenta final" }).click();
+    await guest.getByRole("button", { name: "Minijuegos", exact: true }).click();
+    await guest.getByRole("tab", { name: "Tabla general (2)" }).click();
+    const guestTableList = guest.getByRole("list", { name: "Tabla general de la mesa" });
+    await expect(guestTableList).toContainText("Cata");
+    await expect(guestTableList).toContainText("Tú");
+    await expect(guestTableList).toContainText("2 rondas");
+    await guest.getByRole("button", { name: /Ronda 1 · Pulso/ }).click();
+    const lastPlace = guest.getByRole("listitem").filter({ hasText: "Último" });
+    await expect(lastPlace).toContainText("Tú");
+    await expect(guest.getByRole("button", { name: /Iniciar juego|Elegir juego|Otra ronda/ })).toHaveCount(0);
+
+    // La vista de resultados se actualiza sin llevar al invitado a jugar.
+    await page.getByRole("button", { name: "Otra ronda" }).click();
+    await expect(guest.getByRole("tab", { name: "Tabla general (3)" })).toBeVisible();
+    await guest.getByRole("tab", { name: "Tabla general (3)" }).click();
+    await guest.getByRole("button", { name: /Ronda 3 · Latido de mesa/ }).click();
+    await expect(guest.getByRole("tab", { name: "Ronda 3" })).toBeVisible();
+    await expect(guest.getByRole("button", { name: /^Jugar/ })).toHaveCount(0);
   } finally {
     await guestContext.close();
   }

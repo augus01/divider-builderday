@@ -13,7 +13,7 @@ import Invitar from "./screens/Invitar";
 import Salidas from "./screens/Salidas";
 import { hasStoredSession, useSalidas } from "./lib/useSalidas";
 
-type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking";
+type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
 type Route =
   | { name: "home" }
   | { name: "landing" }
@@ -22,6 +22,7 @@ type Route =
 
 const VIEWS: Record<string, BillView> = {
   boleta: "upload", revision: "review", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
+  minijuegos: "minijuegos",
 };
 
 function parseHash(): Route {
@@ -85,6 +86,7 @@ export default function App() {
     case "ronda": return <Ronda billId={route.billId} uid={uid} />;
     case "reflejos": return <Reflejos billId={route.billId} uid={uid} />;
     case "ranking": return <Ranking billId={route.billId} uid={uid} />;
+    case "minijuegos": return <Ranking billId={route.billId} uid={uid} resultsOnly />;
     default: return <Home />;
   }
 }

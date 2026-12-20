@@ -173,11 +173,11 @@ export function useRound(billId: string, uid: string, name: string) {
 }
 
 /** Si el anfitrión inició una ronda nueva, los invitados entran solos al juego. */
-export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go: (p: string) => void) {
+export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go: (p: string) => void, enabled = true) {
   const latest = r.latestRound;
   const alreadyScored = latest ? r.myScore(latest.id) != null : false;
   useEffect(() => {
-    if (!latest || alreadyScored) return;
+    if (!enabled || !latest || alreadyScored) return;
     const seen = getSeenRoundId(billId);
     if (seen === latest.id) return;
     const ageMs = Date.now() - Date.parse(latest.created_at);
@@ -185,5 +185,5 @@ export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go
       markRoundSeen(billId, latest.id);
       go(`/b/${billId}/reflejos`);
     }
-  }, [latest, alreadyScored, billId, go]);
+  }, [enabled, latest, alreadyScored, billId, go]);
 }
