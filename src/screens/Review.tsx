@@ -77,25 +77,21 @@ export default function Review({ billId }: { billId: string }) {
     setSaving(true); setError(null);
     try {
       const clean = rows.filter((r) => parseAmount(r.amount));
-      const del = await supabase.from("items").delete().eq("bill_id", billId);
-      if (del.error) throw del.error;
-      const ins = await supabase.from("items").insert(
-        clean.map((r, i) => {
+      const { error } = await supabase.rpc("replace_receipt", {
+        p_bill_id: billId,
+        p_items: clean.map((r, i) => {
           const v = Math.abs(parseAmount(r.amount)!);
           return {
-            bill_id: billId, kind: r.kind, position: r.kind === "item" ? i : 1000 + i,
+            kind: r.kind, position: r.kind === "item" ? i : 1000 + i,
             name: r.name.trim() || (r.kind === "item" ? "Ítem" : "Descuento"),
             qty: Math.max(1, r.qty || 1),
             unit_price: r.kind === "item" ? Math.round(v / Math.max(1, r.qty || 1)) : null,
             line_total: r.kind === "item" ? v : -v,
           };
         }),
-      );
-      if (ins.error) throw ins.error;
-      const upd = await supabase.from("bills")
-        .update({ total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill?.merchant || null })
-        .eq("id", billId);
-      if (upd.error) throw upd.error;
+        p_receipt: { total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill?.merchant || null },
+      });
+      if (error) throw new Error(error.message);
       go(`/b/${billId}/qr`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

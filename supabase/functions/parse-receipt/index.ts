@@ -125,27 +125,27 @@ Deno.serve(async (req) => {
     const raw = await transcribe(new Uint8Array(await file.arrayBuffer()), type);
     const n = normalize(raw);
 
-    await admin.from("items").delete().eq("bill_id", bill.id);
     const rows = [
-      ...n.items.map((it, i) => ({ bill_id: bill.id, kind: "item", position: i, ...it })),
+      ...n.items.map((it, i) => ({ kind: "item", position: i, ...it })),
       ...n.discounts.map((d, i) => ({
-        bill_id: bill.id, kind: "discount", position: 1000 + i, name: d.name, qty: 1, unit_price: null, line_total: d.amount,
+        kind: "discount", position: 1000 + i, name: d.name, qty: 1, unit_price: null, line_total: d.amount,
       })),
     ];
-    if (rows.length) {
-      const { error } = await admin.from("items").insert(rows);
-      if (error) throw error;
-    }
-    await admin.from("bills").update({
-      status: "review",
-      merchant: n.merchant,
-      currency: n.currency,
-      subtotal: n.subtotal,
-      discount_total: n.discount_total,
-      total: n.total,
-      parse_ok: n.ok,
-      raw_parse: raw,
-    }).eq("id", bill.id);
+    const { error } = await userClient.rpc("replace_receipt", {
+      p_bill_id: bill.id,
+      p_items: rows,
+      p_receipt: {
+        status: "review",
+        merchant: n.merchant,
+        currency: n.currency,
+        subtotal: n.subtotal,
+        discount_total: n.discount_total,
+        total: n.total,
+        parse_ok: n.ok,
+        raw_parse: raw,
+      },
+    });
+    if (error) throw new Error(error.message);
 
     return json({ ok: n.ok, computed: n.computed, total: n.total, items: rows.length });
   } catch (e) {

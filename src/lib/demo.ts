@@ -21,17 +21,17 @@ export async function loadDemoReceipt(billId: string) {
   const total = subtotal - DISCOUNT[1];
   const rows = [
     ...ITEMS.map(([name, qty, unit], i) => ({
-      bill_id: billId, kind: "item", position: i, name, qty, unit_price: unit, line_total: qty * unit,
+      kind: "item", position: i, name, qty, unit_price: unit, line_total: qty * unit,
     })),
-    { bill_id: billId, kind: "discount", position: 1000, name: DISCOUNT[0], qty: 1, unit_price: null, line_total: -DISCOUNT[1] },
+    { kind: "discount", position: 1000, name: DISCOUNT[0], qty: 1, unit_price: null, line_total: -DISCOUNT[1] },
   ];
-  const del = await supabase.from("items").delete().eq("bill_id", billId);
-  if (del.error) throw del.error;
-  const ins = await supabase.from("items").insert(rows);
-  if (ins.error) throw ins.error;
-  const upd = await supabase.from("bills").update({
-    status: "review", merchant: "Suscripciones de IA", currency: "CLP",
-    subtotal, discount_total: -DISCOUNT[1], total, parse_ok: true,
-  }).eq("id", billId);
-  if (upd.error) throw upd.error;
+  const { error } = await supabase.rpc("replace_receipt", {
+    p_bill_id: billId,
+    p_items: rows,
+    p_receipt: {
+      status: "review", merchant: "Suscripciones de IA", currency: "CLP",
+      subtotal, discount_total: -DISCOUNT[1], total, parse_ok: true,
+    },
+  });
+  if (error) throw new Error(error.message);
 }

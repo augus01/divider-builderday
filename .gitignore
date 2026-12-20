@@ -27,6 +27,9 @@ pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 supabase/.temp
+supabase/.branches
+playwright-report/
+test-results/
 
 .vercel
 .env*

@@ -28,6 +28,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const [showQr, setShowQr] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
+  const [claimPending, setClaimPending] = useState(false);
 
   const split = useMemo(
     () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
@@ -66,20 +67,30 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   }
 
   async function toggle(itemId: string) {
-    if (closed) return;
+    if (closed || claimPending || closing) return;
     setActionError(null);
-    const mine = claims.some((c) => c.item_id === itemId && c.user_id === uid);
+    setClaimPending(true);
+    const previous = claims.find((c) => c.item_id === itemId && c.user_id === uid);
+    const otherClaims = (list: Claim[]) => list.filter((c) => !(c.item_id === itemId && c.user_id === uid));
     // Optimista: la mesa entera lo verá por Realtime.
     setData((d) => d && {
       ...d,
-      claims: mine
-        ? d.claims.filter((c) => !(c.item_id === itemId && c.user_id === uid))
-        : [...d.claims, { item_id: itemId, user_id: uid, bill_id: billId, shares: 1 } as Claim],
+      claims: previous
+        ? otherClaims(d.claims)
+        : [...otherClaims(d.claims), { item_id: itemId, user_id: uid, bill_id: billId, shares: 1 }],
     });
-    const res = mine
+    const res = previous
       ? await supabase.from("claims").delete().eq("item_id", itemId).eq("user_id", uid)
       : await supabase.from("claims").insert({ item_id: itemId, bill_id: billId, shares: 1 });
-    if (res.error) setActionError(res.error.message);
+    if (res.error) {
+      setData((d) => d && {
+        ...d,
+        claims: previous ? [...otherClaims(d.claims), previous] : otherClaims(d.claims),
+      });
+      setActionError(`No pudimos actualizar el reclamo: ${res.error.message}`);
+      await reload();
+    }
+    setClaimPending(false);
   }
 
   const itemRows = items.filter((i) => i.kind === "item");
@@ -102,13 +113,13 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             {closed ? (
               <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label || "Sin dueño"}</span>
             ) : owners.length ? (
-              <button className="row-btn" onClick={() => toggle(it.id)}
+              <button className="row-btn" onClick={() => toggle(it.id)} disabled={claimPending || closing}
                 aria-label={mine ? `Soltar ${it.name}` : `Sumarme a ${it.name}, que tiene ${label}`}
                 title={mine ? "Tocar para soltar" : "Tocar para compartirlo"}>
                 <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label}</span>
               </button>
             ) : (
-              <button className="btn btn-ghost btn-sm" onClick={() => toggle(it.id)}>Reclamar</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => toggle(it.id)} disabled={claimPending || closing}>Reclamar</button>
             )}
           </div>
         );
@@ -214,7 +225,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
           </div>
           <div className="cada-uno-mobile">{cadaUno}</div>
-          {actionError && <div className="error">{actionError}</div>}
+          {actionError && <div className="error" role="alert">{actionError}</div>}
         </div>
 
         <aside className="mesa-side">
@@ -233,7 +244,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           <>
             <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
             {isHost && (
-              <button className="btn btn-ghost btn-block" onClick={closeBill} disabled={closing}>
+              <button className="btn btn-ghost btn-block" onClick={closeBill} disabled={closing || claimPending}>
                 {closing ? "Cerrando…" : "Cerrar mesa"}
               </button>
             )}
