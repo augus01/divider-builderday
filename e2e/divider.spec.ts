@@ -341,6 +341,79 @@ test("the landing page and empty history are both reachable without any outings"
   await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
 });
 
+test("closes with the latest completed surcharge and ignores scores submitted after close", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Cena con recargo");
+  await fillItem(page, "Pizza", "8000");
+  await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
+  await fillItem(page, "Jugo", "2000");
+  await page.getByLabel("Total impreso en la boleta").fill("10000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await expect(page.getByRole("heading", { name: "Todos reclaman, la cuenta se arma." })).toBeVisible();
+  const mesa = page.url();
+  const ranking = `${mesa}/minijuegos`;
+  const billId = mesa.split("/").at(-1);
+
+  async function rpcAs(p: Page) {
+    const [req] = await Promise.all([
+      p.waitForRequest((r) => r.url().includes("/rest/v1/game_scores")),
+      p.goto(ranking),
+    ]);
+    const { authorization, apikey } = await req.allHeaders();
+    return async (name: string, data: object) => {
+      const url = new URL(`/rest/v1/rpc/${name}`, req.url()).href;
+      const res = await p.request.post(url, { data, headers: { authorization, apikey } });
+      expect(res.ok()).toBe(true);
+      return res.json();
+    };
+  }
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`${baseURL}/#/m/${code}`);
+    await guest.getByLabel("Tu nombre").fill("Pablo");
+    await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+    await item(page, "Pizza").getByRole("button", { name: "Reclamar" }).click();
+    await item(guest, "Jugo").getByRole("button", { name: "Reclamar" }).click();
+
+    const [hostRpc, guestRpc] = await Promise.all([rpcAs(page), rpcAs(guest)]);
+    const round = { p_bill_id: billId, p_game: "reflejos", p_castigo_kind: "recargo", p_castigo_pct: 10 };
+    const first = await hostRpc("create_game_round", round);
+    await hostRpc("submit_game_score", { p_round_id: first.id, p_score_ms: 200 });
+    await guestRpc("submit_game_score", { p_round_id: first.id, p_score_ms: 400 });
+    const second = await hostRpc("create_game_round", round);
+    await hostRpc("submit_game_score", { p_round_id: second.id, p_score_ms: 400 });
+
+    const payout = guest.getByRole("region", { name: "Resultado del recargo" });
+    await guest.reload();
+    await expect(payout).toContainText("+$200");
+    const before = await payout.innerText();
+    await page.goto(mesa);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Cerrar mesa" }).click();
+    const paid = page.getByRole("region", { name: "Cada uno pagó" });
+    await expect(paid.locator(".debe-row").filter({ hasText: "Tú" })).toContainText("$8.600");
+    await expect(paid.locator(".debe-row").filter({ hasText: "Pablo" })).toContainText("$2.400");
+
+    await guest.reload();
+    await expect.poll(() => payout.innerText()).toBe(before);
+    await guestRpc("submit_game_score", { p_round_id: second.id, p_score_ms: 200 });
+    const third = await hostRpc("create_game_round", round);
+    await hostRpc("submit_game_score", { p_round_id: third.id, p_score_ms: 400 });
+    await guestRpc("submit_game_score", { p_round_id: third.id, p_score_ms: 200 });
+    await guest.reload();
+    await expect.poll(() => payout.innerText()).toBe(before);
+    await page.reload();
+    await expect(paid.locator(".debe-row").filter({ hasText: "Tú" })).toContainText("$8.600");
+  } finally {
+    await guestContext.close();
+  }
+});
+
 test("outing history shows a load error and can be retried", async ({ page }) => {
   let attempts = 0;
   await page.route("**/rest/v1/bill_members?**", async (route) => {

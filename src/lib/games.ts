@@ -1,4 +1,4 @@
-import { surcharge, type Member } from "./split";
+import { largestRemainder, surcharge, type Member } from "./split";
 
 export type CastigoKind = "none" | "recargo";
 export type GameKind = "reflejos" | "pulso" | "latido";
@@ -101,8 +101,17 @@ export type RoundSurcharge = {
   extra: number;
   each: number;
   losers: (LeaderboardEntry & { extra: number })[];
-  others: LeaderboardEntry[];
+  others: (LeaderboardEntry & { discount: number })[];
 };
+
+export function latestCompletedRound(rounds: GameRound[], scores: GameScore[], members: Member[]) {
+  const ordered = [...rounds].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id.localeCompare(a.id));
+  for (const round of ordered) {
+    const board = computeLeaderboard(round, scores, members);
+    if (board.allDone) return { round, board };
+  }
+  return null;
+}
 
 /** Calcula el recargo del último lugar para una ronda terminada con castigo de recargo. */
 export function computeRoundSurcharge(
@@ -113,12 +122,43 @@ export function computeRoundSurcharge(
   if (!GAMES[round.game].ranked || round.castigo_kind !== "recargo") return null;
   if (!board.allDone || board.tiedLast.length === 0) return null;
   const loserIds = new Set(board.tiedLast.map((l) => l.uid));
-  const others = board.done.filter((d) => !loserIds.has(d.uid));
+  const others = board.done.filter((d) => !loserIds.has(d.uid)).map((d) => ({ ...d, discount: 0 }));
   if (!others.length) return null;
   const losers = board.tiedLast.map((p) => ({ ...p, extra: surcharge(parts[p.uid] ?? 0, round.castigo_pct, 1).extra }));
-  const extra = losers.reduce((total, payer) => total + payer.extra, 0);
+  const capacities = others.map((p) => Math.max(0, parts[p.uid] ?? 0));
+  const requested = losers.reduce((total, payer) => total + payer.extra, 0);
+  const extra = Math.min(requested, capacities.reduce((total, amount) => total + amount, 0));
+  if (extra < requested) {
+    const charges = largestRemainder(extra, losers.map((p) => p.extra));
+    losers.forEach((p, i) => { p.extra = charges[i]; });
+  }
+
+  let remaining = extra;
+  let recipients = others.map((_, i) => i);
+  while (recipients.length > 0) {
+    const share = Math.floor(remaining / recipients.length);
+    const funded = recipients.filter((i) => capacities[i] <= share);
+    if (!funded.length) {
+      const remainder = remaining % recipients.length;
+      recipients.forEach((i, j) => { others[i].discount = share + Number(j < remainder); });
+      break;
+    }
+    for (const i of funded) {
+      others[i].discount = capacities[i];
+      remaining -= capacities[i];
+    }
+    recipients = recipients.filter((i) => capacities[i] > share);
+  }
   const each = Math.floor(extra / others.length);
   return { extra, each, losers, others };
+}
+
+export function applyRoundSurcharge(amounts: Record<string, number>, payout: RoundSurcharge | null) {
+  if (!payout) return amounts;
+  const adjusted = { ...amounts };
+  for (const { uid, extra } of payout.losers) adjusted[uid] += extra;
+  for (const { uid, discount } of payout.others) adjusted[uid] -= discount;
+  return adjusted;
 }
 
 export type TableStanding = {

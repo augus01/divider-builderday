@@ -17,6 +17,18 @@ export function markRoundSeen(billId: string, roundId: string) {
   try { sessionStorage.setItem(seenKey(billId), roundId); } catch { /* sin storage */ }
 }
 
+export async function loadRoundResults(billId: string) {
+  const [rounds, scores] = await Promise.all([
+    supabase.from("game_rounds").select("*").eq("bill_id", billId).order("created_at", { ascending: false }),
+    supabase.from("game_scores").select("*").eq("bill_id", billId).order("created_at", { ascending: true }),
+  ]);
+  return {
+    rounds: (rounds.data ?? []) as GameRound[],
+    scores: (scores.data ?? []) as GameScore[],
+    error: rounds.error ?? scores.error,
+  };
+}
+
 /**
  * Estado persistente de rondas y puntajes por mesa (Postgres + Realtime),
  * más presencia ligera para el lobby de configuración antes de iniciar.
@@ -36,19 +48,15 @@ export function useRound(billId: string, uid: string, name: string) {
   stateRef.current = { inLobby, myDraft };
 
   const load = useCallback(async () => {
-    const [r, s] = await Promise.all([
-      supabase.from("game_rounds").select("*").eq("bill_id", billId).order("created_at", { ascending: false }),
-      supabase.from("game_scores").select("*").eq("bill_id", billId).order("created_at", { ascending: true }),
-    ]);
-    const err = r.error ?? s.error;
-    if (err) {
-      setError(err.message);
+    const { rounds, scores, error } = await loadRoundResults(billId);
+    if (error) {
+      setError(error.message);
       setLoading(false);
       return;
     }
     setError(null);
-    setRounds((r.data ?? []) as GameRound[]);
-    setScores((s.data ?? []) as GameScore[]);
+    setRounds(rounds);
+    setScores(scores);
     setLoading(false);
   }, [billId]);
 

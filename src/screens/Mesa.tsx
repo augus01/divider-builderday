@@ -7,7 +7,8 @@ import { go } from "../App";
 import { Brand } from "../components/Logo";
 import { ModalSheet } from "../components/ModalSheet";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
-import { useRound, useFollowHost } from "../lib/useRound";
+import { loadRoundResults, useRound, useFollowHost } from "../lib/useRound";
+import { applyRoundSurcharge, computeRoundSurcharge, latestCompletedRound } from "../lib/games";
 
 /** Los invitados entran solos al juego cuando el anfitrión lo inicia. */
 function FollowHost({ billId, uid, name, joinedAt }: { billId: string; uid: string; name: string; joinedAt?: string }) {
@@ -59,7 +60,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const busy = closing || claimPending;
 
   async function closeBill() {
-    if (!split || busy) return;
+    if (!split || closed || busy) return;
     if (!confirm("¿Cerrar la mesa? Lo que debe cada uno queda guardado y ya no se puede cambiar.")) return;
     setClosing(true); setActionError(null);
     const claimSnapshot: Record<string, Record<string, number>> = {};
@@ -68,8 +69,17 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         (claimSnapshot[item_id] ??= {})[user_id] = shares;
       }
     }
+    const results = await loadRoundResults(billId);
+    if (results.error) {
+      setClosing(false);
+      setActionError(`No pudimos consultar las rondas: ${results.error.message}`);
+      return;
+    }
+    const latest = latestCompletedRound(results.rounds, results.scores, members);
+    const payout = latest && computeRoundSurcharge(latest.board, latest.round, split.owed);
+    const amounts = applyRoundSurcharge(closingAmounts(split, members, bill.tip_pct), payout);
     const { error } = await supabase.rpc("close_bill", {
-      b: billId, amounts: closingAmounts(split, members, bill.tip_pct), claim_snapshot: claimSnapshot,
+      b: billId, amounts, claim_snapshot: claimSnapshot,
     });
     setClosing(false);
     const msg: Record<string, string> = {
