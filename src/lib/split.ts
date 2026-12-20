@@ -15,11 +15,19 @@ export function largestRemainder(total: number, weights: number[]): number[] {
   return out;
 }
 
+export function itemShares(total: number, claims: Pick<Claim, "user_id" | "shares">[]) {
+  const sorted = [...claims].sort((a, b) => a.user_id.localeCompare(b.user_id));
+  const parts = largestRemainder(total, sorted.map((c) => c.shares));
+  const totalShares = sorted.reduce((sum, c) => sum + c.shares, 0);
+  return sorted.map((c, i) => ({ userId: c.user_id, amount: parts[i], fraction: c.shares / totalShares }));
+}
+
 export type Split = {
   /** Lo que debe cada persona (ítems − descuento proporcional), sin propina. */
   owed: Record<string, number>;
   /** Ítems que reclamó cada persona, con su fracción. */
   lines: Record<string, { name: string; fraction: number }[]>;
+  byItem: Record<string, ReturnType<typeof itemShares>>;
   tableTotal: number;
   assigned: number;
   missing: number;
@@ -31,6 +39,7 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
   const uids = members.map((m) => m.user_id);
   const sub: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
   const lines: Split["lines"] = Object.fromEntries(uids.map((u) => [u, []]));
+  const byItem: Split["byItem"] = {};
   let unassigned = 0;
   let discount = 0;
   let itemsSum = 0;
@@ -44,12 +53,12 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
     const cs = claims.filter((c) => c.item_id === it.id && uids.includes(c.user_id));
     if (!cs.length) { unassigned += it.line_total; continue; }
     ownedCount++;
-    const parts = largestRemainder(it.line_total, cs.map((c) => c.shares));
-    const totalShares = cs.reduce((a, c) => a + c.shares, 0);
-    cs.forEach((c, i) => {
-      sub[c.user_id] += parts[i];
-      lines[c.user_id].push({ name: it.name, fraction: c.shares / totalShares });
-    });
+    const parts = itemShares(it.line_total, cs);
+    byItem[it.id] = parts;
+    for (const { userId, amount, fraction } of parts) {
+      sub[userId] += amount;
+      lines[userId].push({ name: it.name, fraction });
+    }
   }
 
   // El descuento se reparte en proporción a lo consumido (lo sin dueño también carga su parte).
@@ -59,7 +68,7 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
 
   const tableTotal = billTotal ?? itemsSum - discount;
   const assigned = uids.reduce((a, u) => a + owed[u], 0);
-  return { owed, lines, tableTotal, assigned, missing: Math.max(0, tableTotal - assigned), itemCount, ownedCount };
+  return { owed, lines, byItem, tableTotal, assigned, missing: Math.max(0, tableTotal - assigned), itemCount, ownedCount };
 }
 
 /** Recargo: el último paga `pct`% del total de la mesa y el resto lo recibe de descuento. */

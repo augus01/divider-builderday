@@ -140,7 +140,18 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .list-row:last-child { border-bottom: 0; }
 .list-row .name { font-size: 15px; font-weight: 500; line-height: 1.3; }
 .list-row .sub { margin-top: 2px; font-size: 13px; color: var(--muted); }
-.row-btn { appearance: none; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+.split-row { display: grid; gap: 8px; justify-content: stretch; align-content: center; }
+.split-row-top, .split-actions, .split-shares { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.split-row-top { justify-content: space-between; column-gap: 12px; }
+.split-row-top > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.split-shares { list-style: none; padding: 0; margin: 0; }
+.split-shares .pill { gap: 6px; min-height: 28px; height: auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.split-shares .num { white-space: nowrap; }
+.split-editor { min-width: 0; display: grid; gap: 8px; margin: 4px 0; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.split-editor legend { padding: 0 4px; font-weight: 500; overflow-wrap: anywhere; }
+.split-editor > button { justify-self: start; }
+.split-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; overflow-wrap: anywhere; cursor: pointer; }
+.split-option input { width: 18px; height: 18px; accent-color: var(--menta-ink); }
 
 /* Aviso "Falta asignar" */
 .falta { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-md); padding: 16px 16px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }

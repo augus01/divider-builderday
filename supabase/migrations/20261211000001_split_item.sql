@@ -8,7 +8,7 @@ begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   select i.bill_id into b from public.items i where i.id = it;
   if b is null or not public.is_member(b) then raise exception 'not member'; end if;
-  if (select status from public.bills where id = b) <> 'open' then raise exception 'bill closed'; end if;
+  if (select status from public.bills where id = b for update) <> 'open' then raise exception 'bill closed'; end if;
   if users is null or cardinality(users) < 1 then raise exception 'no users'; end if;
   if exists (
     select 1 from unnest(users) u

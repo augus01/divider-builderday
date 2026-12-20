@@ -7,6 +7,23 @@ const it_ = (id: string, total: number, kind: Item["kind"] = "item"): Item =>
   ({ id, bill_id: "b", kind, name: id, qty: 1, unit_price: null, line_total: total, position: 0 });
 const claim = (item_id: string, user_id: string) => ({ item_id, user_id, bill_id: "b", shares: 1 });
 
+describe("computeSplit", () => {
+  it("reparte el total de la línea y asigna el resto igual aunque cambie el orden de los reclamos", () => {
+    const items = [{ ...it_("pizza", 8000), qty: 2 }];
+    const claims = ["c", "a", "b"].map((u) => claim("pizza", u));
+    const members = ["a", "b", "c"].map(m);
+    const s = computeSplit(items, claims, members, 8000);
+    expect(s.byItem.pizza).toEqual([
+      { userId: "a", amount: 2667, fraction: 1 / 3 },
+      { userId: "b", amount: 2667, fraction: 1 / 3 },
+      { userId: "c", amount: 2666, fraction: 1 / 3 },
+    ]);
+    expect(s.owed).toEqual({ a: 2667, b: 2667, c: 2666 });
+    expect(s.assigned).toBe(8000);
+    expect(computeSplit(items, [...claims].reverse(), members, 8000)).toEqual(s);
+  });
+});
+
 describe("closingAmounts", () => {
   it("suma propina redondeada por persona", () => {
     const members = [m("a"), m("b")];
