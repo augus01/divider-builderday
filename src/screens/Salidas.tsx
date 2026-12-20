@@ -19,7 +19,7 @@ const people = (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`;
 const title = (s: Salida) => s.merchant?.trim() || "Salida sin nombre";
 
 export default function Salidas({ uid }: { uid: string }) {
-  const { salidas, loading } = useSalidas(uid);
+  const { salidas, loading, error: loadError, retry } = useSalidas(uid);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = salidas.filter((s) => s.status !== "closed");
@@ -70,7 +70,14 @@ export default function Salidas({ uid }: { uid: string }) {
         </div>
 
         {error && <div className="error" style={{ marginBottom: 16 }}>{error}</div>}
-        {!salidas.length && <p className="muted">Todavía no tienes salidas.</p>}
+        {loadError ? (
+          <div className="stack">
+            <div className="error" role="alert">No pudimos cargar tus salidas.</div>
+            <button type="button" className="btn btn-ghost btn-md" style={{ alignSelf: "flex-start" }} onClick={retry}>
+              Reintentar
+            </button>
+          </div>
+        ) : !salidas.length && <p className="muted">Todavía no tienes salidas.</p>}
 
         {open.length > 0 && (
           <section aria-label="En curso">

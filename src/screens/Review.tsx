@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase, type Bill, type Item } from "../lib/supabase";
 import { money } from "../lib/format";
+import { canSaveReview, isMissingReviewAmount } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { ModalSheet } from "../components/ModalSheet";
 
 type Row = { key: string; id?: string; kind: "item" | "discount"; name: string; qty: number; amount: string };
 
@@ -20,6 +22,8 @@ const PEN = (c: string) => <svg aria-hidden="true" width="16" height="16" viewBo
 const PLUS = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
 const CHECK = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>;
 
+const AMOUNT_WARNING = <><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</>;
+
 /** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida. */
 export default function Review({ billId }: { billId: string }) {
   const [bill, setBill] = useState<Bill | null>(null);
@@ -30,12 +34,7 @@ export default function Review({ billId }: { billId: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [unconfirmedIds, setUnconfirmedIds] = useState<string[]>([]);
-  const warning = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    if (unconfirmedIds.length && !warning.current?.open) warning.current?.showModal();
-  }, [unconfirmedIds]);
+  const [warning, setWarning] = useState<{ trigger: HTMLButtonElement; itemIds: string[] } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -66,7 +65,8 @@ export default function Review({ billId }: { billId: string }) {
   }, [rows]);
   const total = parseAmount(totalText);
   const diff = total == null ? null : total - computed;
-  const ok = diff === 0 && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
+  const matches = diff === 0 && itemsSum > 0;
+  const ok = canSaveReview(rows, diff);
   const itemCount = rows.filter((r) => r.kind === "item").length;
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -77,7 +77,7 @@ export default function Review({ billId }: { billId: string }) {
     setEditing(k);
   };
 
-  async function save(confirmedIds: string[] = []) {
+  async function save(trigger: HTMLButtonElement, confirmedIds: string[] = []) {
     if (!bill || !ok || total == null || saving) return;
     setSaving(true); setError(null);
     try {
@@ -100,15 +100,14 @@ export default function Review({ billId }: { billId: string }) {
       });
       if (error?.code === "PT409" && error.message === "receipt claims require confirmation") {
         const ids: string[] = JSON.parse(error.details);
-        setUnconfirmedIds([...confirmedIds, ...ids]);
+        setWarning({ trigger, itemIds: [...confirmedIds, ...ids] });
         setSaving(false);
         return;
       }
-      warning.current?.close();
       if (error) throw new Error(error.message);
       go(`/b/${billId}/qr`);
     } catch (e) {
-      warning.current?.close();
+      setWarning(null);
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
     }
@@ -150,7 +149,8 @@ export default function Review({ billId }: { billId: string }) {
         <div className="list">
           {rows.map((r) => {
             const v = parseAmount(r.amount);
-            const missing = v == null || v === 0;
+            const missing = isMissingReviewAmount(r);
+            const warningId = `review-amount-${r.key}`;
             if (editing === r.key) {
               return (
                 <div key={r.key} className="edit-row">
@@ -163,8 +163,10 @@ export default function Review({ billId }: { billId: string }) {
                       <input className="field" autoFocus value={r.name} placeholder={r.kind === "item" ? "Ej: Lomo vetado" : "Descuento"}
                         onChange={(e) => update(r.key, { name: e.target.value })} /></label>
                     <label><span className="eyebrow">Monto</span><input className="field mono" inputMode="numeric" value={r.amount} placeholder="0"
+                      aria-invalid={missing || undefined} aria-describedby={missing ? warningId : undefined}
                       onChange={(e) => update(r.key, { amount: e.target.value })} /></label>
                   </div>
+                  {missing && <p id={warningId} className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}>{AMOUNT_WARNING}</p>}
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <button className="btn btn-ghost btn-sm" onClick={() => remove(r.key)}>Quitar</button>
                     <button className="btn btn-primary btn-sm" onClick={() => setEditing(null)}>Listo</button>
@@ -174,16 +176,16 @@ export default function Review({ billId }: { billId: string }) {
             }
             return (
               <button key={r.key} type="button" className={`read-row${missing ? " warn" : ""}`} onClick={() => setEditing(r.key)}
-                aria-label={`Editar ${r.name || "ítem sin nombre"}`}>
+                aria-label={`Editar ${r.name || "ítem sin nombre"}`} aria-describedby={missing ? warningId : undefined}>
                 <span className="read-line">
                   <span style={{ fontSize: 15, fontWeight: 500, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
                     {r.name || "Sin nombre"}{r.qty > 1 && <span className="muted" style={{ fontWeight: 400 }}> ×{r.qty}</span>}
                   </span>
                   <span className="row num" style={{ gap: 10, fontSize: 15, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
-                    {missing ? "—" : `${r.kind === "discount" ? "−" : ""}${money(v, currency)}`}{PEN(missing ? "#c2370a" : "#9a9aa2")}
+                    {!v ? "—" : `${r.kind === "discount" ? "−" : ""}${money(v, currency)}`}{PEN(missing ? "#c2370a" : "#9a9aa2")}
                   </span>
                 </span>
-                {missing && <span className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</span>}
+                {missing && <span id={warningId} className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}>{AMOUNT_WARNING}</span>}
               </button>
             );
           })}
@@ -202,8 +204,8 @@ export default function Review({ billId }: { billId: string }) {
               onChange={(e) => setTotalText(e.target.value)} />
           </label>
         </div>
-        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: ok ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
-          {ok ? <>{CHECK}Cuadra con la boleta</>
+        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: matches ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
+          {matches ? <>{CHECK}Cuadra con la boleta</>
             : diff == null ? "Falta el total impreso"
             : diff > 0 ? `Faltan ${money(diff, currency)} para cuadrar` : `Sobran ${money(-diff, currency)}`}
         </p>
@@ -212,25 +214,25 @@ export default function Review({ billId }: { billId: string }) {
       {error && <div className="error">{error}</div>}
 
       <div className="sticky-cta">
-        <button className="btn btn-primary btn-block" onClick={() => void save()} disabled={!bill || !ok || saving}>
+        <button className="btn btn-primary btn-block" onClick={(e) => void save(e.currentTarget)} disabled={!bill || !ok || saving}>
           {saving && <span className="spinner" />} Todo bien, crear la salida
         </button>
       </div>
 
-      <dialog ref={warning} className="receipt-warning" aria-labelledby="receipt-warning-title"
-        aria-describedby="receipt-warning-description" onClose={() => setUnconfirmedIds([])}
-        onCancel={(e) => { if (saving) e.preventDefault(); }}>
-        <div className="sheet">
-          <h2 id="receipt-warning-title">¿Quitar ítems con reclamos?</h2>
-          <p id="receipt-warning-description" className="ink-2">
-            Al guardar, se quitarán los reclamos de los ítems eliminados. Los reclamos de los ítems que quedan se conservarán.
-          </p>
-          <button autoFocus type="button" className="btn btn-ghost btn-block" disabled={saving}
-            onClick={() => warning.current?.close()}>Cancelar</button>
-          <button type="button" className="btn btn-primary btn-block" disabled={saving}
-            onClick={() => void save(unconfirmedIds)}>Quitar ítems y guardar</button>
-        </div>
-      </dialog>
+      {warning && (
+        <ModalSheet labelledBy="receipt-warning-title" trigger={warning.trigger} onDismiss={() => setWarning(null)} dismissible={!saving}>
+          <div className="sheet">
+            <h2 id="receipt-warning-title">¿Quitar ítems con reclamos?</h2>
+            <p className="ink-2">
+              Al guardar, se quitarán los reclamos de los ítems eliminados. Los reclamos de los ítems que quedan se conservarán.
+            </p>
+            <button data-sheet-focus type="button" className="btn btn-ghost btn-block" disabled={saving}
+              onClick={() => setWarning(null)}>Cancelar</button>
+            <button type="button" className="btn btn-primary btn-block" disabled={saving}
+              onClick={() => void save(warning.trigger, warning.itemIds)}>Quitar ítems y guardar</button>
+          </div>
+        </ModalSheet>
+      )}
     </main>
   );
 }

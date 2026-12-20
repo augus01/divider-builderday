@@ -12,6 +12,7 @@ declare
   retained_ids uuid[];
   unconfirmed_ids uuid[];
 begin
+  -- The claim guard takes FOR SHARE on this bill before changing claims.
   select * into current_bill from public.bills
     where id = p_bill_id and host_id = auth.uid() for no key update;
   if not found then raise exception 'not host'; end if;
