@@ -22,6 +22,43 @@ describe("computeSplit", () => {
     expect(s.assigned).toBe(8000);
     expect(computeSplit(items, [...claims].reverse(), members, 8000)).toEqual(s);
   });
+
+  it("ignora reclamos ajenos y mantiene el orden de los ítems y los reclamos del mismo usuario", () => {
+    const items = [it_("z", 5), it_("x", 1), it_("d", -1, "discount"), it_("y", 3)];
+    const claims = [
+      claim("x", "b"), claim("z", "b"), claim("y", "outsider"), claim("d", "a"),
+      claim("x", "a"), { ...claim("z", "b"), shares: 2 }, claim("z", "a"), claim("other", "b"),
+    ];
+    const s = computeSplit(items, claims, [m("b"), m("a")], null);
+
+    expect(Object.keys(s.byItem)).toEqual(["z", "x"]);
+    expect(s).toEqual({
+      owed: { b: 3, a: 2 },
+      lines: {
+        b: [{ name: "z", fraction: 1 / 4 }, { name: "z", fraction: 1 / 2 }, { name: "x", fraction: 1 / 2 }],
+        a: [{ name: "z", fraction: 1 / 4 }, { name: "x", fraction: 1 / 2 }],
+      },
+      byItem: {
+        z: [
+          { userId: "a", amount: 1, fraction: 1 / 4 },
+          { userId: "b", amount: 1, fraction: 1 / 4 },
+          { userId: "b", amount: 3, fraction: 1 / 2 },
+        ],
+        x: [{ userId: "a", amount: 1, fraction: 1 / 2 }, { userId: "b", amount: 0, fraction: 1 / 2 }],
+      },
+      tableTotal: 8,
+      assigned: 5,
+      missing: 3,
+      itemCount: 3,
+      ownedCount: 2,
+    });
+  });
+
+  it("desempata el descuento en el orden de los miembros", () => {
+    const items = [it_("x", 1), it_("y", 1), it_("d", -1, "discount")];
+    const s = computeSplit(items, [claim("x", "a"), claim("y", "b")], [m("b"), m("a")], null);
+    expect(Object.entries(s.owed)).toEqual([["b", 0], ["a", 1]]);
+  });
 });
 
 describe("closingAmounts", () => {

@@ -37,6 +37,14 @@ export type Split = {
 
 export function computeSplit(items: Item[], claims: Claim[], members: Member[], billTotal: number | null): Split {
   const uids = members.map((m) => m.user_id);
+  const memberIds = new Set(uids);
+  const claimsByItem = new Map<string, Claim[]>();
+  for (const claim of claims) {
+    if (!memberIds.has(claim.user_id)) continue;
+    const itemClaims = claimsByItem.get(claim.item_id);
+    if (itemClaims) itemClaims.push(claim);
+    else claimsByItem.set(claim.item_id, [claim]);
+  }
   const sub: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
   const lines: Split["lines"] = Object.fromEntries(uids.map((u) => [u, []]));
   const byItem: Split["byItem"] = {};
@@ -50,8 +58,8 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
     if (it.kind === "discount") { discount += Math.abs(it.line_total); continue; }
     itemCount++;
     itemsSum += it.line_total;
-    const cs = claims.filter((c) => c.item_id === it.id && uids.includes(c.user_id));
-    if (!cs.length) { unassigned += it.line_total; continue; }
+    const cs = claimsByItem.get(it.id);
+    if (!cs) { unassigned += it.line_total; continue; }
     ownedCount++;
     const parts = itemShares(it.line_total, cs);
     byItem[it.id] = parts;
