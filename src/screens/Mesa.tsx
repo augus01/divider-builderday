@@ -5,6 +5,7 @@ import { closingAmounts, computeSplit, itemShares, type Claim } from "../lib/spl
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { ModalSheet } from "../components/ModalSheet";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
 import { useRound, useFollowHost } from "../lib/useRound";
 
@@ -25,7 +26,7 @@ function describe(lines: { name: string; fraction: number }[]) {
 
 export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const { data, error, setData, reload } = useTable(billId);
-  const [showQr, setShowQr] = useState(false);
+  const [qrTrigger, setQrTrigger] = useState<HTMLButtonElement | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [claimPending, setClaimPending] = useState(false);
@@ -358,23 +359,23 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           </>
         ) : (
           <>
-            <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
+            <button className="btn btn-primary btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>Mostrar QR para invitar</button>
             <button className="btn btn-ghost btn-block" onClick={() => go(minigamesPath)}>Minijuegos</button>
           </>
         )}
       </div>
 
-      {showQr && (
-        <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && setShowQr(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      {qrTrigger && (
+        <ModalSheet labelledBy="qr-title" trigger={qrTrigger} onDismiss={() => setQrTrigger(null)}>
+          <div className="sheet">
             <p id="qr-title" className="eyebrow">Entra con tu teléfono</p>
             <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
             <p className="code">{bill.code}</p>
             <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
             {shareLink}
-            <button className="btn btn-ghost btn-block" onClick={() => setShowQr(false)}>Listo</button>
+            <button className="btn btn-ghost btn-block" data-sheet-focus onClick={() => setQrTrigger(null)}>Listo</button>
           </div>
-        </div>
+        </ModalSheet>
       )}
     </main>
   );
