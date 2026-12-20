@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  applyRoundSurcharge,
   computeLeaderboard,
   computeRoundSurcharge,
   computeTableLeaderboard,
+  latestCompletedRound,
   plausible,
   type GameRound,
   type GameScore,
@@ -123,6 +125,37 @@ describe("computeLeaderboard", () => {
     expect(board.avgMs).toBe(60);
     expect(board.syncPct).toBe(80);
     expect(board.tiedLast).toEqual([]);
+  });
+
+  it("distributes the entire surcharge when it doesn't divide evenly", () => {
+    const r = round({ castigo_kind: "recargo" });
+    const scores = [score("r1", "u1", 200), score("r1", "u2", 300), score("r1", "u3", 400)];
+    const payout = computeRoundSurcharge(computeLeaderboard(r, scores, members), r, { u1: 8000, u2: 4000, u3: 2010 });
+    expect(payout?.extra).toBe(201);
+    expect(payout?.others).toMatchObject([{ uid: "u1", discount: 101 }, { uid: "u2", discount: 100 }]);
+    const amounts = { u1: 8800, u2: 4400, u3: 2211 };
+    expect(applyRoundSurcharge(amounts, payout)).toEqual({ u1: 8699, u2: 4300, u3: 2412 });
+    expect(amounts).toEqual({ u1: 8800, u2: 4400, u3: 2211 });
+  });
+
+  it("limits discounts to balances and only charges what can be redistributed", () => {
+    const r = round({ castigo_kind: "recargo" });
+    const scores = [score("r1", "u1", 200), score("r1", "u2", 300), score("r1", "u3", 400)];
+    const parts = { u1: 0, u2: 50, u3: 2010 };
+    const payout = computeRoundSurcharge(computeLeaderboard(r, scores, members), r, parts);
+    expect(payout?.extra).toBe(50);
+    expect(applyRoundSurcharge(parts, payout)).toEqual({ u1: 0, u2: 0, u3: 2060 });
+  });
+
+  it("ignores newer unfinished rounds but lets a completed round without a surcharge supersede an older one", () => {
+    const r1 = round({ castigo_kind: "recargo" });
+    const r2 = round({ id: "r2", created_at: "2026-12-19T20:05:00Z" });
+    const completeFirst = members.map((m, i) => score("r1", m.user_id, 200 + 100 * i));
+    expect(latestCompletedRound([r1, r2], completeFirst, members)?.round).toBe(r1);
+    const completeSecond = members.map((m, i) => score("r2", m.user_id, 200 + 100 * i, "2026-12-19T20:06:00Z"));
+    const latest = latestCompletedRound([r1, r2], [...completeFirst, ...completeSecond], members);
+    expect(latest?.round).toBe(r2);
+    expect(latest && computeRoundSurcharge(latest.board, latest.round, { u1: 8000, u2: 4000, u3: 2010 })).toBeNull();
   });
 
   it("reports each payer's own surcharge when last place is tied", () => {

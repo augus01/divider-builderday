@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTable } from "../lib/useTable";
 import { useRound, useFollowHost, markRoundSeen, GAMES, type GameKind } from "../lib/useRound";
-import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard, wasMemberAtRound, type RoundSurcharge } from "../lib/games";
+import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard, latestCompletedRound, wasMemberAtRound, type GameRound, type RoundSurcharge } from "../lib/games";
 import { computeSplit, type Member } from "../lib/split";
 import { money } from "../lib/format";
 import { go } from "../App";
@@ -14,8 +14,6 @@ export default function Ranking({ billId, uid, resultsOnly = false }: { billId: 
   const me = data?.members.find((m) => m.user_id === uid);
   if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
   const split = computeSplit(data.items, data.claims, data.members, data.bill.total);
-  const closed = data.bill.status === "closed";
-  const parts = Object.fromEntries(data.members.map((m) => [m.user_id, closed ? m.amount_due ?? 0 : split.owed[m.user_id] ?? 0]));
   return (
     <View
       billId={billId}
@@ -26,15 +24,16 @@ export default function Ranking({ billId, uid, resultsOnly = false }: { billId: 
       joinedAt={me.joined_at}
       code={data.bill.code}
       members={data.members}
-      parts={parts}
+      parts={split.owed}
+      closedAt={data.bill.closed_at}
       currency={data.bill.currency}
     />
   );
 }
 
-function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members, parts, currency }: {
+function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members, parts, closedAt, currency }: {
   billId: string; uid: string; isHost: boolean; resultsOnly: boolean; name: string; joinedAt?: string; code: string;
-  members: Member[]; parts: Record<string, number>; currency: string;
+  members: Member[]; parts: Record<string, number>; closedAt?: string | null; currency: string;
 }) {
   const r = useRound(billId, uid, name);
   const [tab, setTab] = useState<Tab>("round");
@@ -46,8 +45,12 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
 
   const canLaunch = isHost && !resultsOnly;
   const label = (u: string, n: string) => (u === uid ? "Tú" : n);
-  const discountSummary = ({ others, each }: RoundSurcharge) =>
-    `${others.map((o) => label(o.uid, o.name)).join(", ")} ${others.length > 1 ? "ahorran" : "ahorra"} ${money(each, currency)} cada uno. El total de la mesa no cambia.`;
+  const discountSummary = ({ others, each }: RoundSurcharge) => {
+    const discounts = others.every((o) => o.discount === each)
+      ? `${others.map((o) => label(o.uid, o.name)).join(", ")} ${others.length > 1 ? "ahorran" : "ahorra"} ${money(each, currency)} cada uno.`
+      : `Descuentos: ${others.map((o) => `${label(o.uid, o.name)} ${money(o.discount, currency)}`).join(", ")}.`;
+    return `${discounts} El total de la mesa no cambia.`;
+  };
 
   if (r.loading) {
     return (
@@ -81,7 +84,14 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
   const ranked = GAMES[game].ranked;
   const board = computeLeaderboard(activeRound, r.scores, members);
   const playerCount = board.done.length + board.pending.length;
-  const surchargeInfo = computeRoundSurcharge(board, activeRound, parts);
+  const atClose = ({ created_at }: { created_at: string }) => !closedAt || Date.parse(created_at) <= Date.parse(closedAt);
+  const billRounds = r.rounds.filter(atClose);
+  const billScores = r.scores.filter(atClose);
+  const settlementRoundId = latestCompletedRound(billRounds, billScores, members)?.round.id;
+  const payoutFor = (round: GameRound) => atClose(round)
+    ? computeRoundSurcharge(computeLeaderboard(round, billScores, members), round, parts)
+    : null;
+  const surchargeInfo = payoutFor(activeRound);
   const myRoundScore = r.myScore(activeRound.id);
   const standings = computeTableLeaderboard(r.rounds, r.scores, members);
 
@@ -91,7 +101,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
   if (resultsOnly && !guestPayout) {
     for (const [index, round] of r.rounds.entries()) {
       if (round.castigo_kind !== "recargo") continue;
-      const info = computeRoundSurcharge(computeLeaderboard(round, r.scores, members), round, parts);
+      const info = payoutFor(round);
       if (!info) continue;
       guestPayout = { round, number: r.rounds.length - index, info };
       break;
@@ -165,6 +175,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
           </dl>
           <p className="muted" style={{ marginTop: 10, fontSize: 14, lineHeight: 1.45 }}>
             {discountSummary(guestPayout.info)}
+            {guestPayout.round.id !== settlementRoundId && " Este recargo no se incluye en el cierre."}
           </p>
         </section>
       )}
@@ -241,6 +252,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
                   : `Los paga${surchargeInfo.losers.length > 1 ? "n" : ""} ${surchargeInfo.losers.map((l) => (l.uid === uid ? "tú" : l.name)).join(" y ")}`}{" "}
                 por quedar último{surchargeInfo.losers.length > 1 ? " (empate: cada uno sobre lo suyo)" : ""}.{" "}
                 {discountSummary(surchargeInfo)}
+                {activeRound.id !== settlementRoundId && " Este recargo no se incluye en el cierre."}
               </p>
             </section>
           )}
