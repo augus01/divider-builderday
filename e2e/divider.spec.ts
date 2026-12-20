@@ -24,6 +24,34 @@ function item(page: Page, name: string) {
   return page.locator(".list-row").filter({ has: page.getByText(name, { exact: true }) });
 }
 
+test("keeps the Mesa actions below a long item list on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await fillItem(page, "Plato 1", "1000");
+  for (let i = 2; i <= 8; i++) {
+    await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
+    await fillItem(page, `Plato ${i}`, "1000");
+  }
+  await page.getByLabel("Total impreso en la boleta").fill("8000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+  const firstItem = item(page, "Plato 1");
+  const lastItem = item(page, "Plato 8");
+  const qr = page.getByRole("button", { name: "Mostrar QR para invitar" });
+  await firstItem.scrollIntoViewIfNeeded();
+  await expect(qr).not.toBeInViewport();
+  await lastItem.getByRole("button", { name: "Reclamar" }).click({ trial: true });
+  await qr.scrollIntoViewIfNeeded();
+  expect((await qr.boundingBox())!.y).toBeGreaterThan((await lastItem.boundingBox())!.y + (await lastItem.boundingBox())!.height);
+  await qr.click();
+  await expect(page.getByRole("dialog", { name: "Entra con tu teléfono" })).toBeVisible();
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+  await page.getByRole("button", { name: "Minijuegos" }).click();
+  await expect(page).toHaveURL(/\/ronda$/);
+});
+
 test("manual bill, live claims between two people, closure and persistent history", async ({ page, browser, baseURL }) => {
   await createBill(page);
   await page.getByRole("link", { name: "Anotar a mano" }).click();
