@@ -5,6 +5,7 @@ import { closingAmounts, computeSplit, itemShares, type Claim } from "../lib/spl
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { ModalSheet } from "../components/ModalSheet";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
 import { useRound, useFollowHost } from "../lib/useRound";
 
@@ -25,7 +26,7 @@ function describe(lines: { name: string; fraction: number }[]) {
 
 export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const { data, error, setData, reload } = useTable(billId);
-  const [showQr, setShowQr] = useState(false);
+  const [qrTrigger, setQrTrigger] = useState<HTMLButtonElement | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [claimPending, setClaimPending] = useState(false);
@@ -58,15 +59,25 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const busy = closing || claimPending;
 
   async function closeBill() {
-    if (!split || closing) return;
+    if (!split || busy) return;
     if (!confirm("¿Cerrar la mesa? Lo que debe cada uno queda guardado y ya no se puede cambiar.")) return;
     setClosing(true); setActionError(null);
-    const { error } = await supabase.rpc("close_bill", { b: billId, amounts: closingAmounts(split, members, bill.tip_pct) });
+    const claimSnapshot: Record<string, Record<string, number>> = {};
+    for (const { item_id, user_id, shares } of claims) {
+      if (split.byItem[item_id]?.some((part) => part.userId === user_id)) {
+        (claimSnapshot[item_id] ??= {})[user_id] = shares;
+      }
+    }
+    const { error } = await supabase.rpc("close_bill", {
+      b: billId, amounts: closingAmounts(split, members, bill.tip_pct), claim_snapshot: claimSnapshot,
+    });
     setClosing(false);
     const msg: Record<string, string> = {
       "not host": "Solo el anfitrión puede cerrar la mesa.",
       "bill not open": "La mesa ya estaba cerrada.",
       "members mismatch": "Alguien entró recién a la mesa. Revisa y vuelve a cerrar.",
+      "unclaimed items": "Faltan ítems por reclamar. Revisa la mesa y vuelve a cerrar.",
+      "claims changed": "Los reclamos cambiaron. Revisa la mesa y vuelve a cerrar.",
       "sum below total": "Los montos no alcanzan al total de la boleta.",
     };
     if (error) setActionError(msg[error.message] ?? error.message);
@@ -94,7 +105,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         ...d,
         claims: previous ? [...otherClaims(d.claims), previous] : otherClaims(d.claims),
       });
-      setActionError(`No pudimos actualizar el reclamo: ${res.error.message}`);
+      setActionError(res.error.message.includes("bill closed")
+        ? "La mesa ya está cerrada."
+        : `No pudimos actualizar el reclamo: ${res.error.message}`);
       await reload();
     }
     setClaimPending(false);
@@ -312,7 +325,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
 
           <div className="falta-mobile">{falta}</div>
           {!closed && done && (
-            <button type="button" className="btn btn-ghost btn-md btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>
+            <button type="button" className="btn btn-ghost btn-md btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>
               Mostrar QR para invitar
             </button>
           )}
@@ -353,23 +366,23 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           </>
         ) : (
           <>
-            <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
+            <button className="btn btn-primary btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>Mostrar QR para invitar</button>
             <button className="btn btn-ghost btn-block" onClick={() => go(minigamesPath)}>Minijuegos</button>
           </>
         )}
       </div>
 
-      {!closed && showQr && (
-        <div className="sheet-bg" onClick={(e) => e.target === e.currentTarget && setShowQr(false)}>
-          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      {!closed && qrTrigger && (
+        <ModalSheet labelledBy="qr-title" trigger={qrTrigger} onDismiss={() => setQrTrigger(null)}>
+          <div className="sheet">
             <p id="qr-title" className="eyebrow">Entra con tu teléfono</p>
             <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
             <p className="code">{bill.code}</p>
             <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
             {shareLink}
-            <button className="btn btn-ghost btn-block" onClick={() => setShowQr(false)}>Listo</button>
+            <button className="btn btn-ghost btn-block" data-sheet-focus onClick={() => setQrTrigger(null)}>Listo</button>
           </div>
-        </div>
+        </ModalSheet>
       )}
     </main>
   );

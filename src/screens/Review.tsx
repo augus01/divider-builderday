@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase, type Bill, type Item } from "../lib/supabase";
 import { money } from "../lib/format";
+import { canSaveReview, isMissingReviewAmount } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
@@ -19,6 +20,8 @@ const BACK = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" 
 const PEN = (c: string) => <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z" /></svg>;
 const PLUS = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
 const CHECK = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10" /></svg>;
+
+const AMOUNT_WARNING = <><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</>;
 
 /** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida. */
 export default function Review({ billId }: { billId: string }) {
@@ -61,7 +64,8 @@ export default function Review({ billId }: { billId: string }) {
   }, [rows]);
   const total = parseAmount(totalText);
   const diff = total == null ? null : total - computed;
-  const ok = diff === 0 && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
+  const matches = diff === 0 && itemsSum > 0;
+  const ok = canSaveReview(rows, diff);
   const itemCount = rows.filter((r) => r.kind === "item").length;
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -135,7 +139,8 @@ export default function Review({ billId }: { billId: string }) {
         <div className="list">
           {rows.map((r) => {
             const v = parseAmount(r.amount);
-            const missing = v == null || v === 0;
+            const missing = isMissingReviewAmount(r);
+            const warningId = `review-amount-${r.key}`;
             if (editing === r.key) {
               return (
                 <div key={r.key} className="edit-row">
@@ -148,8 +153,10 @@ export default function Review({ billId }: { billId: string }) {
                       <input className="field" autoFocus value={r.name} placeholder={r.kind === "item" ? "Ej: Lomo vetado" : "Descuento"}
                         onChange={(e) => update(r.key, { name: e.target.value })} /></label>
                     <label><span className="eyebrow">Monto</span><input className="field mono" inputMode="numeric" value={r.amount} placeholder="0"
+                      aria-invalid={missing || undefined} aria-describedby={missing ? warningId : undefined}
                       onChange={(e) => update(r.key, { amount: e.target.value })} /></label>
                   </div>
+                  {missing && <p id={warningId} className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}>{AMOUNT_WARNING}</p>}
                   <div className="row" style={{ justifyContent: "space-between" }}>
                     <button className="btn btn-ghost btn-sm" onClick={() => remove(r.key)}>Quitar</button>
                     <button className="btn btn-primary btn-sm" onClick={() => setEditing(null)}>Listo</button>
@@ -159,16 +166,16 @@ export default function Review({ billId }: { billId: string }) {
             }
             return (
               <button key={r.key} type="button" className={`read-row${missing ? " warn" : ""}`} onClick={() => setEditing(r.key)}
-                aria-label={`Editar ${r.name || "ítem sin nombre"}`}>
+                aria-label={`Editar ${r.name || "ítem sin nombre"}`} aria-describedby={missing ? warningId : undefined}>
                 <span className="read-line">
                   <span style={{ fontSize: 15, fontWeight: 500, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
                     {r.name || "Sin nombre"}{r.qty > 1 && <span className="muted" style={{ fontWeight: 400 }}> ×{r.qty}</span>}
                   </span>
                   <span className="row num" style={{ gap: 10, fontSize: 15, color: r.kind === "discount" ? "var(--menta-ink)" : undefined }}>
-                    {missing ? "—" : `${r.kind === "discount" ? "−" : ""}${money(v, currency)}`}{PEN(missing ? "#c2370a" : "#9a9aa2")}
+                    {!v ? "—" : `${r.kind === "discount" ? "−" : ""}${money(v, currency)}`}{PEN(missing ? "#c2370a" : "#9a9aa2")}
                   </span>
                 </span>
-                {missing && <span className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</span>}
+                {missing && <span id={warningId} className="row" style={{ gap: 6, fontSize: 13, color: "var(--brasa-ink)" }}>{AMOUNT_WARNING}</span>}
               </button>
             );
           })}
@@ -187,8 +194,8 @@ export default function Review({ billId }: { billId: string }) {
               onChange={(e) => setTotalText(e.target.value)} />
           </label>
         </div>
-        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: ok ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
-          {ok ? <>{CHECK}Cuadra con la boleta</>
+        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: matches ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
+          {matches ? <>{CHECK}Cuadra con la boleta</>
             : diff == null ? "Falta el total impreso"
             : diff > 0 ? `Faltan ${money(diff, currency)} para cuadrar` : `Sobran ${money(-diff, currency)}`}
         </p>
