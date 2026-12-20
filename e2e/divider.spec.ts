@@ -135,6 +135,72 @@ test("manual bill, live claims between two people, closure and persistent histor
   }
 });
 
+test("receipt edits preserve claims and require confirmation to remove a claimed item", async ({ page, browser, baseURL }, testInfo) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Cena compartida");
+  await fillItem(page, "Pizza", "8000");
+  const add = page.getByRole("button", { name: "Agregar un ítem que falta" });
+  await add.click();
+  await fillItem(page, "Jugo", "2000");
+  const total = page.getByLabel("Total impreso en la boleta");
+  const save = page.getByRole("button", { name: "Todo bien, crear la salida" });
+  const back = page.getByRole("link", { name: "Volver a revisar la boleta" });
+  await total.fill("10000");
+  await save.click();
+  const code = await page.locator(".qr-code").textContent();
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`${baseURL}/#/m/${code}`);
+    await guest.getByLabel("Tu nombre").fill("Pablo");
+    await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+    const claim = async (name: string) => {
+      const saved = guest.waitForResponse((res) => res.request().method() === "POST" && res.url().includes("/rest/v1/claims"));
+      await item(guest, name).getByRole("button", { name: "Reclamar" }).click();
+      expect((await saved).ok()).toBeTruthy();
+    };
+    await claim("Pizza");
+
+    await back.click();
+    await page.getByRole("button", { name: "Editar Pizza" }).click();
+    await fillItem(page, "Pizza familiar", "8000");
+    await save.click();
+    await expect(back).toBeVisible();
+    await guest.reload();
+    await expect(item(guest, "Pizza familiar").getByRole("button", { name: "Soltar Pizza familiar" })).toBeVisible();
+    await guest.screenshot({ path: testInfo.outputPath("claims-preserved.png") });
+
+    await back.click();
+    await page.getByRole("button", { name: "Editar Jugo" }).click();
+    await page.getByRole("button", { name: "Quitar" }).click();
+    await add.click();
+    await fillItem(page, "Agua", "3000");
+    await total.fill("11000");
+    await claim("Jugo");
+    await save.click();
+    const warning = page.getByRole("dialog", { name: "¿Quitar ítems con reclamos?" });
+    await expect(warning).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("confirm-claim-removal.png") });
+    await warning.getByRole("button", { name: "Cancelar" }).click();
+    await expect(warning).toBeHidden();
+    await guest.reload();
+    await expect(item(guest, "Jugo").getByRole("button", { name: "Soltar Jugo" })).toBeVisible();
+    await expect(item(guest, "Agua")).toHaveCount(0);
+
+    await save.click();
+    await warning.getByRole("button", { name: "Quitar ítems y guardar" }).click();
+    await expect(back).toBeVisible();
+    await guest.reload();
+    await expect(item(guest, "Agua")).toBeVisible();
+    await expect(item(guest, "Jugo")).toHaveCount(0);
+    await expect(item(guest, "Pizza familiar").getByRole("button", { name: "Soltar Pizza familiar" })).toBeVisible();
+  } finally {
+    await guestContext.close();
+  }
+});
+
 for (const ordering of ["close first", "unclaim sole owner first", "unclaim shared owner first"] as const) {
   test(`close and unclaim use the same claim state: ${ordering}`, async ({ page, browser, baseURL }) => {
     await createBill(page);

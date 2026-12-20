@@ -5,11 +5,12 @@ import { canSaveReview, isMissingReviewAmount } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { ModalSheet } from "../components/ModalSheet";
 
-type Row = { key: string; kind: "item" | "discount"; name: string; qty: number; amount: string };
+type Row = { key: string; id?: string; kind: "item" | "discount"; name: string; qty: number; amount: string };
 
 const toRow = (it: Item): Row => ({
-  key: it.id, kind: it.kind, name: it.name, qty: it.qty, amount: String(Math.abs(it.line_total)),
+  key: it.id, id: it.id, kind: it.kind, name: it.name, qty: it.qty, amount: String(Math.abs(it.line_total)),
 });
 /** "EL MUELLE" → "El Muelle"; lo demás queda igual. */
 const niceName = (m: string | null) =>
@@ -33,6 +34,7 @@ export default function Review({ billId }: { billId: string }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<{ trigger: HTMLButtonElement; itemIds: string[] } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -40,13 +42,12 @@ export default function Review({ billId }: { billId: string }) {
         supabase.from("bills").select("*").eq("id", billId).single(),
         supabase.from("items").select("*").eq("bill_id", billId).order("position"),
       ]);
-      if (b.error) setError(b.error.message);
-      else {
-        setBill(b.data as Bill);
-        setTitle(niceName(b.data.merchant));
-        setTotalText(b.data.total != null ? String(b.data.total) : "");
-      }
-      const list = (it.data as Item[] | null) ?? [];
+      const err = b.error ?? it.error;
+      if (err) { setError(err.message); setLoading(false); return; }
+      setBill(b.data as Bill);
+      setTitle(niceName(b.data.merchant));
+      setTotalText(b.data.total != null ? String(b.data.total) : "");
+      const list = it.data as Item[];
       if (list.length) setRows(list.map(toRow));
       else { const k = newKey(); setRows([{ key: k, kind: "item", name: "", qty: 1, amount: "" }]); setEditing(k); }
       setLoading(false);
@@ -76,8 +77,8 @@ export default function Review({ billId }: { billId: string }) {
     setEditing(k);
   };
 
-  async function save() {
-    if (!ok || total == null) return;
+  async function save(trigger: HTMLButtonElement, confirmedIds: string[] = []) {
+    if (!bill || !ok || total == null || saving) return;
     setSaving(true); setError(null);
     try {
       const clean = rows.filter((r) => parseAmount(r.amount));
@@ -86,6 +87,7 @@ export default function Review({ billId }: { billId: string }) {
         p_items: clean.map((r, i) => {
           const v = Math.abs(parseAmount(r.amount)!);
           return {
+            id: r.id,
             kind: r.kind, position: r.kind === "item" ? i : 1000 + i,
             name: r.name.trim() || (r.kind === "item" ? "Ítem" : "Descuento"),
             qty: Math.max(1, r.qty || 1),
@@ -93,11 +95,19 @@ export default function Review({ billId }: { billId: string }) {
             line_total: r.kind === "item" ? v : -v,
           };
         }),
-        p_receipt: { total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill?.merchant || null },
+        p_receipt: { total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill.merchant },
+        p_confirmed_item_ids: confirmedIds,
       });
+      if (error?.code === "PT409" && error.message === "receipt claims require confirmation") {
+        const ids: string[] = JSON.parse(error.details);
+        setWarning({ trigger, itemIds: [...confirmedIds, ...ids] });
+        setSaving(false);
+        return;
+      }
       if (error) throw new Error(error.message);
       go(`/b/${billId}/qr`);
     } catch (e) {
+      setWarning(null);
       setError(e instanceof Error ? e.message : String(e));
       setSaving(false);
     }
@@ -204,10 +214,25 @@ export default function Review({ billId }: { billId: string }) {
       {error && <div className="error">{error}</div>}
 
       <div className="sticky-cta">
-        <button className="btn btn-primary btn-block" onClick={save} disabled={!ok || saving}>
+        <button className="btn btn-primary btn-block" onClick={(e) => void save(e.currentTarget)} disabled={!bill || !ok || saving}>
           {saving && <span className="spinner" />} Todo bien, crear la salida
         </button>
       </div>
+
+      {warning && (
+        <ModalSheet labelledBy="receipt-warning-title" trigger={warning.trigger} onDismiss={() => setWarning(null)} dismissible={!saving}>
+          <div className="sheet">
+            <h2 id="receipt-warning-title">¿Quitar ítems con reclamos?</h2>
+            <p className="ink-2">
+              Al guardar, se quitarán los reclamos de los ítems eliminados. Los reclamos de los ítems que quedan se conservarán.
+            </p>
+            <button data-sheet-focus type="button" className="btn btn-ghost btn-block" disabled={saving}
+              onClick={() => setWarning(null)}>Cancelar</button>
+            <button type="button" className="btn btn-primary btn-block" disabled={saving}
+              onClick={() => void save(warning.trigger, warning.itemIds)}>Quitar ítems y guardar</button>
+          </div>
+        </ModalSheet>
+      )}
     </main>
   );
 }
