@@ -272,6 +272,9 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .player { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: var(--r-pill); border: 2px solid currentColor; font-size: 14px; font-weight: 500; }
 .player.me { background: var(--ink); color: var(--menta); border-color: var(--ink); }
 .game.wait .player.me { background: var(--on-panel); color: var(--ink); border-color: var(--on-panel); }
+.tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); }
+.tab { appearance: none; border: 0; background: transparent; height: 36px; border-radius: var(--r-pill); font-size: 14px; font-weight: 500; color: var(--ink-2); cursor: pointer; transition: background .15s, color .15s; }
+.tab.on { background: var(--panel); color: var(--on-panel); }
 
 @media (prefers-reduced-motion: reduce) { .scan, .spinner { animation: none; } .bar > div { transition: none; } }
 

@@ -129,3 +129,102 @@ test("shows OCR failure and lets the host switch to manual entry", async ({ page
   await page.getByRole("link", { name: "Anotar a mano" }).click();
   await expect(page.getByRole("heading", { name: "Anota los gastos" })).toBeVisible();
 });
+
+test("creates games, plays multiplayer rounds and persists leaderboards", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Noche de juegos");
+  await fillItem(page, "Pizza", "8000");
+  await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
+  await fillItem(page, "Jugo", "2000");
+  await page.getByLabel("Total impreso en la boleta").fill("10000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+
+  const code = await page.locator(".qr-code").textContent();
+  expect(code).toMatch(/^[A-F0-9]{6}$/);
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`${baseURL}/#/m/${code}`);
+    await guest.getByLabel("Tu nombre").fill("Pablo");
+    await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+    await item(page, "Pizza").getByRole("button", { name: "Reclamar" }).click();
+    await item(guest, "Jugo").getByRole("button", { name: "Reclamar" }).click();
+
+    await page.getByRole("button", { name: "¿Una ronda?" }).click();
+    await expect(page.getByRole("heading", { name: "¿Una ronda?" })).toBeVisible();
+
+    // Ronda 1: Pulso con recargo 10%
+    await page.getByText("Pulso", { exact: true }).click();
+    await page.getByText("Recargo", { exact: true }).click();
+    await page.getByRole("button", { name: "Iniciar juego" }).click();
+
+    // Ambos jugadores entran al juego (Pablo automáticamente por Realtime).
+    await expect(page.locator(".game")).toBeVisible();
+    await expect(guest.locator(".game")).toBeVisible({ timeout: 10_000 });
+
+    // Cata juega Pulso (para más tarde -> menor error) y Pablo para apenas arranca (mayor error).
+    await page.locator(".game").click();
+    await guest.locator(".game").click();
+    await expect(page.locator(".game.go")).toBeVisible({ timeout: 5_000 });
+    await expect(guest.locator(".game.go")).toBeVisible({ timeout: 5_000 });
+
+    await guest.locator(".game.go").click();
+    await page.waitForTimeout(450);
+    await page.locator(".game.go").click();
+
+    await expect(page.getByRole("button", { name: "Ver ranking" })).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Ver ranking" })).toBeVisible();
+    await page.getByRole("button", { name: "Ver ranking" }).click();
+    await guest.getByRole("button", { name: "Ver ranking" }).click();
+
+    for (const p of [page, guest]) {
+      await expect(p.getByRole("heading", { name: "Ranking" })).toBeVisible();
+      await expect(p.getByText("Último", { exact: true })).toBeVisible({ timeout: 10_000 });
+      await expect(p.getByText(/Castigo · Recargo 10%/)).toBeVisible();
+    }
+
+    // Recargar confirma que la ronda y los puntajes persisten en la base de datos.
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Ranking" })).toBeVisible();
+    await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+    await expect(page.getByText("Último", { exact: true })).toBeVisible();
+
+    // Ronda 2: Latido de mesa (cooperativo) + Tabla general acumulada.
+    await page.getByRole("button", { name: "Elegir juego" }).click();
+    await page.getByText("Latido de mesa", { exact: true }).click();
+    await page.getByRole("button", { name: "Iniciar juego" }).click();
+
+    await expect(page.locator(".game")).toBeVisible();
+    await expect(guest.locator(".game")).toBeVisible({ timeout: 10_000 });
+
+    await page.locator(".game").click();
+    await guest.locator(".game").click();
+    await expect(page.locator(".game.go")).toBeVisible({ timeout: 5_000 });
+    await expect(guest.locator(".game.go")).toBeVisible({ timeout: 5_000 });
+
+    for (let i = 0; i < 8; i++) {
+      await page.locator(".game.go").click();
+      await guest.locator(".game.go").click();
+      await page.waitForTimeout(100);
+    }
+
+    await expect(page.getByRole("button", { name: "Ver resultado de la mesa" })).toBeVisible({ timeout: 10_000 });
+    await expect(guest.getByRole("button", { name: "Ver resultado de la mesa" })).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Ver resultado de la mesa" }).click();
+
+    await expect(page.getByText(/Sincronía de la mesa/)).toBeVisible({ timeout: 10_000 });
+    await page.getByRole("tab", { name: "Tabla general (2)" }).click();
+    const tableList = page.getByRole("list", { name: "Tabla general de la mesa" });
+    await expect(tableList).toContainText("Tú");
+    await expect(tableList).toContainText("Pablo");
+    await expect(tableList).toContainText("2 rondas");
+    await expect(page.getByText("Historial de rondas")).toBeVisible();
+  } finally {
+    await guestContext.close();
+  }
+});
