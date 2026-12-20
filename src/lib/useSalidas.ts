@@ -33,18 +33,25 @@ type Row = {
 /** Salidas del usuario: abiertas primero, luego de la más reciente a la más antigua. Sin borradores. */
 export function useSalidas(uid: string) {
   const [salidas, setSalidas] = useState<Salida[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
+    setStatus("loading");
     (async () => {
       const { data, error } = await supabase
         .from("bill_members")
         .select("is_host, amount_due, joined_at, bill:bills(id, code, merchant, status, total, currency, tip_pct, created_at, closed_at, members:bill_members(count))")
         .eq("user_id", uid)
         .order("joined_at", { ascending: false });
-      if (error || !data) { if (alive) { setSalidas([]); setLoading(false); } return; }
+      if (error || !data) {
+        if (alive) {
+          setSalidas([]);
+          setStatus("error");
+        }
+        return;
+      }
 
       const rows = (data as unknown as Row[]).filter((r) => r.bill && r.bill.status !== "draft");
       const list: Salida[] = rows.map(({ bill: b, is_host, amount_due }) => ({
@@ -79,10 +86,15 @@ export function useSalidas(uid: string) {
       }
 
       list.sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed"));
-      if (alive) { setSalidas(list); setLoading(false); }
+      if (alive) { setSalidas(list); setStatus("loaded"); }
     })();
     return () => { alive = false; };
-  }, [uid]);
+  }, [uid, attempt]);
 
-  return { salidas, loading };
+  return {
+    salidas,
+    loading: status === "loading",
+    error: status === "error",
+    retry: () => setAttempt((n) => n + 1),
+  };
 }

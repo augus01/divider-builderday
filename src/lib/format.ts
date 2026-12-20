@@ -1,6 +1,12 @@
+import { currencyCode } from "../../supabase/functions/parse-receipt/normalize.ts";
+
 export function money(n: number | null | undefined, currency = "CLP") {
   if (n == null) return "—";
-  return new Intl.NumberFormat("es-CL", { style: "currency", currency, maximumFractionDigits: 0 }).format(n);
+  const code = currencyCode(currency);
+  return new Intl.NumberFormat("es-CL", {
+    maximumFractionDigits: 0,
+    ...(code ? { style: "currency", currency: code } : {}),
+  }).format(n);
 }
 
 /** Reduce la foto a ≤1600px y JPEG para que suba rápido y quepa en Bedrock. */
