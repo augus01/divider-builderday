@@ -100,7 +100,7 @@ export function computeLeaderboard(
 export type RoundSurcharge = {
   extra: number;
   each: number;
-  losers: LeaderboardEntry[];
+  losers: (LeaderboardEntry & { extra: number })[];
   others: LeaderboardEntry[];
 };
 
@@ -115,9 +115,10 @@ export function computeRoundSurcharge(
   const loserIds = new Set(board.tiedLast.map((l) => l.uid));
   const others = board.done.filter((d) => !loserIds.has(d.uid));
   if (!others.length) return null;
-  const extra = board.tiedLast.reduce((a, p) => a + surcharge(parts[p.uid] ?? 0, round.castigo_pct, 1).extra, 0);
+  const losers = board.tiedLast.map((p) => ({ ...p, extra: surcharge(parts[p.uid] ?? 0, round.castigo_pct, 1).extra }));
+  const extra = losers.reduce((total, payer) => total + payer.extra, 0);
   const each = Math.floor(extra / others.length);
-  return { extra, each, losers: board.tiedLast, others };
+  return { extra, each, losers, others };
 }
 
 export type TableStanding = {
