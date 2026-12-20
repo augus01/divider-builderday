@@ -86,6 +86,66 @@ test("manual bill, live claims between two people, closure and persistent histor
   }
 });
 
+test("previews and edits a three-person split and updates other members live", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: /Anotar a mano/ }).click();
+  await page.getByLabel("Nombre de la salida").fill("Pizza entre amigos");
+  await fillItem(page, "Pizza", "8000");
+  await page.getByLabel("Total impreso en la boleta").fill("8000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+  expect(code).toMatch(/^[A-F0-9]{6}$/);
+
+  const guestContexts = await Promise.all([browser.newContext(), browser.newContext()]);
+  try {
+    const [pablo] = await Promise.all(guestContexts.map(async (context, i) => {
+      const guest = await context.newPage();
+      await guest.goto(`${baseURL}/#/m/${code}`);
+      await guest.getByLabel("Tu nombre").fill(i === 0 ? "Pablo" : "Sofi");
+      await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+      return guest;
+    }));
+    await expect(page.getByText("Sofi", { exact: true })).toBeVisible();
+    await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+    const hostPizza = item(page, "Pizza");
+    const guestPizza = item(pablo, "Pizza");
+    const parts = hostPizza.getByRole("list", { name: "Partes de Pizza" });
+    await hostPizza.getByRole("button", { name: "Dividir Pizza" }).click();
+    const editor = hostPizza.getByRole("group", { name: "¿Quiénes comparten Pizza?" });
+    await expect(editor.getByRole("checkbox", { name: /Tú/ })).toBeChecked();
+    await editor.getByRole("button", { name: "Seleccionar a todos" }).click();
+    await expect(editor.getByText(/2\.667/)).toHaveCount(2);
+    await expect(editor.getByText(/2\.666/)).toHaveCount(1);
+    await expect(guestPizza.getByText("Sin dueño")).toBeVisible();
+    await editor.getByRole("button", { name: "Guardar división" }).click();
+    await expect(guestPizza.getByText("Entre 3 personas")).toBeVisible();
+    await expect(parts.getByRole("listitem")).toHaveCount(3);
+    await expect(parts.getByText(/2\.667/)).toHaveCount(2);
+    await expect(parts.getByText(/2\.666/)).toHaveCount(1);
+
+    await hostPizza.getByRole("button", { name: "Editar división de Pizza" }).click();
+    await editor.getByRole("checkbox", { name: /Sofi/ }).uncheck();
+    await editor.getByRole("button", { name: "Cancelar" }).click();
+    await expect(parts.getByRole("listitem")).toHaveCount(3);
+    await hostPizza.getByRole("button", { name: "Editar división de Pizza" }).click();
+    await expect(editor.getByRole("checkbox", { name: /Sofi/ })).toBeChecked();
+    await editor.getByRole("checkbox", { name: /Sofi/ }).uncheck();
+    await editor.getByRole("button", { name: "Guardar división" }).click();
+    await expect(guestPizza.getByText("Entre 2 personas")).toBeVisible();
+    await expect(parts.getByText(/4\.000/)).toHaveCount(2);
+
+    await guestPizza.getByRole("button", { name: "Soltar Pizza" }).click();
+    await expect(parts.getByRole("listitem")).toHaveCount(1);
+    await expect(parts).toContainText(/8\.000/);
+    await guestPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Cata" }).click();
+    await expect(parts.getByText(/4\.000/)).toHaveCount(2);
+  } finally {
+    await Promise.all(guestContexts.map((context) => context.close()));
+  }
+});
+
 test("uploads a receipt and reviews the mocked transcription", async ({ page, request }) => {
   await createBill(page);
   await page.route("**/functions/v1/parse-receipt", async (route) => {

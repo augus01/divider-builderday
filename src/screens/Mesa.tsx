@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { money } from "../lib/format";
-import { closingAmounts, computeSplit, type Claim } from "../lib/split";
+import { closingAmounts, computeSplit, itemShares, type Claim } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
@@ -29,6 +29,8 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [claimPending, setClaimPending] = useState(false);
+  const [draft, setDraft] = useState<{ itemId: string; users: string[] } | null>(null);
+  const [splitError, setSplitError] = useState<string | null>(null);
 
   const split = useMemo(
     () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
@@ -49,6 +51,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const closed = bill.status === "closed";
   const isHost = bill.host_id === uid;
   const paidOf = (u: string) => members.find((m) => m.user_id === u)?.amount_due ?? 0;
+  const busy = closing || claimPending;
 
   async function closeBill() {
     if (!split || closing) return;
@@ -67,7 +70,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   }
 
   async function toggle(itemId: string) {
-    if (closed || claimPending || closing) return;
+    if (closed || busy) return;
     setActionError(null);
     setClaimPending(true);
     const previous = claims.find((c) => c.item_id === itemId && c.user_id === uid);
@@ -93,33 +96,101 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     setClaimPending(false);
   }
 
+  async function saveSplit() {
+    if (closed || busy || !draft?.users.length) return;
+    setClaimPending(true);
+    setActionError(null);
+    setSplitError(null);
+    const { error } = await supabase.rpc("split_item", { it: draft.itemId, users: draft.users });
+    if (error) {
+      setSplitError(`No pudimos guardar la división: ${error.message}`);
+    } else {
+      await reload();
+      setDraft(null);
+    }
+    setClaimPending(false);
+  }
+
   const itemRows = items.filter((i) => i.kind === "item");
   const list = (
     <div className="list">
       {itemRows.map((it) => {
-        const owners = claims.filter((c) => c.item_id === it.id).map((c) => c.user_id);
+        const parts = split.byItem[it.id] ?? [];
+        const owners = parts.map((part) => part.userId);
         const mine = owners.includes(uid);
-        const ordered = [...owners.filter((u) => u !== uid), ...owners.filter((u) => u === uid)];
-        const label = names(ordered.map((u) => (u === uid && owners.length > 1 ? "tú" : nameOf(u))));
+        const label = names(owners.map(nameOf));
+        const editing = !closed && draft?.itemId === it.id;
+        const preview = editing ? itemShares(it.line_total, draft.users.map((user_id) => ({ user_id, shares: 1 }))) : [];
         return (
-          <div key={it.id} className="list-row">
-            <div style={{ minWidth: 0 }}>
-              <p className="name">{it.name}{it.qty > 1 ? ` ×${it.qty}` : ""}</p>
-              <p className="sub num">
-                {money(it.line_total, cur)}
-                {!owners.length && <> · <span style={{ color: "var(--brasa-ink)" }}>Sin dueño</span></>}
-              </p>
+          <div key={it.id} className="list-row split-row">
+            <div className="split-row-top">
+              <div>
+                <p className="name">{it.name}{it.qty > 1 ? ` ×${it.qty}` : ""}</p>
+                <p className="sub num">
+                  {money(it.line_total, cur)}
+                  {!owners.length && <> · <span style={{ color: "var(--brasa-ink)" }}>Sin dueño</span></>}
+                  {owners.length > 1 && <> · Entre {owners.length} personas</>}
+                </p>
+              </div>
+              {!closed && (
+                <div className="split-actions">
+                  <button className="btn btn-ghost btn-sm" onClick={() => toggle(it.id)} disabled={busy || editing}
+                    aria-label={mine ? `Soltar ${it.name}` : owners.length ? `Sumarme a ${it.name}, que tiene ${label}` : undefined}>
+                    {mine ? "Soltar" : owners.length ? "Sumarme" : "Reclamar"}
+                  </button>
+                  {members.length > 1 && (
+                    <button className="btn btn-ghost btn-sm" disabled={busy} aria-expanded={editing}
+                      aria-controls={editing ? `split-${it.id}` : undefined}
+                      aria-label={`${owners.length > 1 ? "Editar división de" : "Dividir"} ${it.name}`}
+                      onClick={() => {
+                        setSplitError(null);
+                        setDraft(editing ? null : { itemId: it.id, users: owners.length ? owners : [uid] });
+                      }}>
+                      {owners.length > 1 ? "Editar división" : "Dividir"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-            {closed ? (
-              <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label || "Sin dueño"}</span>
-            ) : owners.length ? (
-              <button className="row-btn" onClick={() => toggle(it.id)} disabled={claimPending || closing}
-                aria-label={mine ? `Soltar ${it.name}` : `Sumarme a ${it.name}, que tiene ${label}`}
-                title={mine ? "Tocar para soltar" : "Tocar para compartirlo"}>
-                <span className={`pill ${mine ? "pill-menta" : "pill-gray"}`}>{label}</span>
-              </button>
-            ) : (
-              <button className="btn btn-ghost btn-sm" onClick={() => toggle(it.id)} disabled={claimPending || closing}>Reclamar</button>
+            {parts.length > 0 && (
+              <ul className="split-shares" aria-label={`Partes de ${it.name}`}>
+                {parts.map(({ userId, amount }) => (
+                  <li key={userId} className={`pill ${userId === uid ? "pill-menta" : "pill-gray"}`}>
+                    {nameOf(userId)} <span className="num">{money(amount, cur)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {editing && (
+              <fieldset className="split-editor" id={`split-${it.id}`} disabled={busy}>
+                <legend>¿Quiénes comparten {it.name}?</legend>
+                <p className="sub">
+                  El total de {it.qty > 1 ? `las ${it.qty} unidades` : "este ítem"} se reparte en partes iguales.
+                  {owners.length > 0 && " Al guardar, se reemplaza la asignación actual."}
+                </p>
+                <button className="btn btn-ghost btn-sm" type="button" disabled={draft.users.length === members.length}
+                  onClick={() => setDraft({ itemId: it.id, users: members.map((m) => m.user_id) })}>
+                  Seleccionar a todos
+                </button>
+                {members.map(({ user_id: userId }) => {
+                  const part = preview.find((p) => p.userId === userId);
+                  return (
+                    <label key={userId} className="split-option">
+                      <input type="checkbox" checked={!!part} onChange={(e) => setDraft({
+                        itemId: it.id,
+                        users: e.target.checked ? [...draft.users, userId] : draft.users.filter((u) => u !== userId),
+                      })} />
+                      <span>{nameOf(userId)}</span>
+                      {part && <span className="num">{money(part.amount, cur)}</span>}
+                    </label>
+                  );
+                })}
+                {splitError && <div className="error" role="alert">{splitError}</div>}
+                <div className="split-actions">
+                  <button className="btn btn-primary btn-sm" disabled={!draft.users.length} onClick={saveSplit}>Guardar división</button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => setDraft(null)}>Cancelar</button>
+                </div>
+              </fieldset>
             )}
           </div>
         );
@@ -222,6 +293,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
 
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
+            {!closed && members.length > 1 && (
+              <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>Reclama lo tuyo o usa Dividir para elegir con quién lo compartes.</p>
+            )}
             {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
           </div>
           <div className="cada-uno-mobile">{cadaUno}</div>
