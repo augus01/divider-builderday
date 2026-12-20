@@ -256,6 +256,9 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .mesa-grid { display: flex; flex-direction: column; gap: 16px; }
 .mesa-qr-card { display: none; }
 .mesa-side { display: none; }
+@media (width < 1024px) {
+  .mesa-page > .sticky-cta { position: static; }
+}
 @media (min-width: 1024px) {
   .mesa-page { max-width: 1240px; padding-left: 40px; padding-right: 40px; }
   .mesa-grid { flex-direction: row; align-items: flex-start; gap: 24px; }
