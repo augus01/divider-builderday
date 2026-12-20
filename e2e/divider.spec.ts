@@ -86,7 +86,7 @@ test("manual bill, live claims between two people, closure and persistent histor
   }
 });
 
-test("previews and edits a three-person split and updates other members live", async ({ page, browser, baseURL }) => {
+test("only the host previews and edits a three-person split and other members update live", async ({ page, browser, baseURL, request }) => {
   await createBill(page);
   await page.getByRole("link", { name: /Anotar a mano/ }).click();
   await page.getByLabel("Nombre de la salida").fill("Pizza entre amigos");
@@ -98,12 +98,13 @@ test("previews and edits a three-person split and updates other members live", a
 
   const guestContexts = await Promise.all([browser.newContext(), browser.newContext()]);
   try {
-    const [pablo] = await Promise.all(guestContexts.map(async (context, i) => {
+    const [{ guest: pablo, items: pabloItems }] = await Promise.all(guestContexts.map(async (context, i) => {
       const guest = await context.newPage();
       await guest.goto(`${baseURL}/#/m/${code}`);
       await guest.getByLabel("Tu nombre").fill(i === 0 ? "Pablo" : "Sofi");
+      const items = guest.waitForResponse((res) => res.url().includes("/rest/v1/items?") && res.ok());
       await guest.getByRole("button", { name: "Entrar", exact: true }).click();
-      return guest;
+      return { guest, items: await items };
     }));
     await expect(page.getByText("Sofi", { exact: true })).toBeVisible();
     await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
@@ -112,6 +113,18 @@ test("previews and edits a three-person split and updates other members live", a
     const hostPizza = item(page, "Pizza");
     const guestPizza = item(pablo, "Pizza");
     const parts = hostPizza.getByRole("list", { name: "Partes de Pizza" });
+    await expect(guestPizza.getByText("Sin dueño")).toBeVisible();
+    await expect(guestPizza.getByRole("button", { name: "Dividir Pizza" })).toHaveCount(0);
+    const [pizza] = await pabloItems.json();
+    const { authorization, apikey } = await pabloItems.request().allHeaders();
+    const headers = { authorization, apikey };
+    const claimsURL = new URL("/rest/v1/claims", pabloItems.url());
+    const weightedClaim = await request.post(claimsURL.href, {
+      headers,
+      data: { item_id: pizza.id, bill_id: pizza.bill_id, shares: 2 },
+    });
+    expect(weightedClaim.status()).toBe(403);
+
     await hostPizza.getByRole("button", { name: "Dividir Pizza" }).click();
     const editor = hostPizza.getByRole("group", { name: "¿Quiénes comparten Pizza?" });
     await expect(editor.getByRole("checkbox", { name: /Tú/ })).toBeChecked();
@@ -119,11 +132,28 @@ test("previews and edits a three-person split and updates other members live", a
     await expect(editor.getByText(/2\.667/)).toHaveCount(2);
     await expect(editor.getByText(/2\.666/)).toHaveCount(1);
     await expect(guestPizza.getByText("Sin dueño")).toBeVisible();
+    const hostSplit = page.waitForResponse((res) => res.url().endsWith("/rest/v1/rpc/split_item"));
     await editor.getByRole("button", { name: "Guardar división" }).click();
     await expect(guestPizza.getByText("Entre 3 personas")).toBeVisible();
     await expect(parts.getByRole("listitem")).toHaveCount(3);
     await expect(parts.getByText(/2\.667/)).toHaveCount(2);
     await expect(parts.getByText(/2\.666/)).toHaveCount(1);
+    await expect(guestPizza.getByRole("button", { name: "Editar división de Pizza" })).toHaveCount(0);
+
+    const { users } = (await hostSplit).request().postDataJSON();
+    const denied = await request.post(new URL("/rest/v1/rpc/split_item", pabloItems.url()).href, {
+      headers,
+      data: { it: pizza.id, users: users.slice(0, 1) },
+    });
+    expect(denied.status()).toBe(400);
+    expect(await denied.json()).toMatchObject({ message: "not host" });
+    claimsURL.searchParams.set("item_id", `eq.${pizza.id}`);
+    const reweighted = await request.patch(claimsURL.href, {
+      headers: { ...headers, prefer: "return=representation" },
+      data: { shares: 2 },
+    });
+    expect(reweighted.ok()).toBeTruthy();
+    expect(await reweighted.json()).toEqual([]);
 
     await hostPizza.getByRole("button", { name: "Editar división de Pizza" }).click();
     await editor.getByRole("checkbox", { name: /Sofi/ }).uncheck();
