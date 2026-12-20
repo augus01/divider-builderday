@@ -105,6 +105,35 @@ test("the landing page and empty history are both reachable without any outings"
   await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
 });
 
+test("outing history shows a load error and can be retried", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/rest/v1/bill_members?**", async (route) => {
+    if (!new URL(route.request().url()).searchParams.has("user_id")) return route.continue();
+    attempts += 1;
+    if (attempts === 1) {
+      return route.fulfill({ status: 400, json: { message: "No se pudieron consultar las membresías" } });
+    }
+    await route.fulfill({ json: [{
+      is_host: true, amount_due: 8000, joined_at: "2025-01-01T11:00:00Z",
+      bill: {
+        id: "00000000-0000-0000-0000-000000000001", code: "ABCDEF", merchant: "Cena de prueba",
+        status: "closed", total: 8000, currency: "CLP", tip_pct: 0,
+        created_at: "2025-01-01T11:00:00Z", closed_at: "2025-01-01T12:00:00Z", members: [{ count: 1 }],
+      },
+    }] });
+  });
+
+  await page.goto("/#/salidas");
+  await expect(page.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
+  await expect(page.getByText("Todavía no tienes salidas.")).toBeHidden();
+  await expect(page.getByRole("alert")).toHaveText("No pudimos cargar tus salidas.");
+
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Anteriores" }).getByRole("link", { name: /Cena de prueba/ })).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
+  expect(attempts).toBe(2);
+});
+
 test("the landing page is reachable when session initialization fails", async ({ page }) => {
   await page.route("**/auth/v1/signup", (route) =>
     route.fulfill({ status: 400, json: { message: "No se pudo iniciar sesión" } }),
