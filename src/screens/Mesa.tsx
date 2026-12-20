@@ -31,6 +31,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const [claimPending, setClaimPending] = useState(false);
   const [draft, setDraft] = useState<{ itemId: string; users: string[] } | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
+  const [expandedShares, setExpandedShares] = useState<Set<string>>(new Set());
 
   const split = useMemo(
     () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
@@ -124,6 +125,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         const keepActionsInline = canEditSplit && (owners.length > 1 || (owners.length > 0 && !mine));
         const editing = canEditSplit && draft?.itemId === it.id;
         const preview = editing ? itemShares(it.line_total, draft.users.map((user_id) => ({ user_id, shares: 1 }))) : [];
+        const shared = parts.length > 1;
+        const sharesId = `shares-${it.id}`;
+        const sharesExpanded = expandedShares.has(it.id);
         return (
           <div key={it.id} className="list-row split-row">
             <div className={`split-row-top${keepActionsInline ? " split-row-inline" : ""}`}>
@@ -132,7 +136,6 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
                 <p className="sub num">
                   {money(it.line_total, cur)}
                   {!owners.length && <> · <span style={{ color: "var(--brasa-ink)" }}>Sin dueño</span></>}
-                  {owners.length > 1 && <> · Entre {owners.length} personas</>}
                 </p>
               </div>
               {!closed && (
@@ -155,8 +158,20 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
                 </div>
               )}
             </div>
+            {shared && (
+              <button type="button" className="btn btn-ghost btn-sm split-shares-toggle"
+                aria-expanded={sharesExpanded} aria-controls={sharesId}
+                onClick={() => setExpandedShares((current) => {
+                  const next = new Set(current);
+                  if (next.has(it.id)) next.delete(it.id);
+                  else next.add(it.id);
+                  return next;
+                })}>
+                Entre {parts.length} personas
+              </button>
+            )}
             {parts.length > 0 && (
-              <ul className="split-shares" aria-label={`Partes de ${it.name}`}>
+              <ul className="split-shares" id={sharesId} aria-label={`Partes de ${it.name}`} hidden={shared && !sharesExpanded}>
                 {parts.map(({ userId, amount }) => (
                   <li key={userId} className={`pill ${userId === uid ? "pill-menta" : "pill-gray"}`}>
                     {nameOf(userId)} <span className="num">{money(amount, cur)}</span>

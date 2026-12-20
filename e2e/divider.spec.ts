@@ -184,6 +184,22 @@ test("only the host previews and edits a three-person split and other members up
     const hostSplit = page.waitForResponse((res) => res.url().endsWith("/rest/v1/rpc/split_item"));
     await editor.getByRole("button", { name: "Guardar división" }).click();
     await expect(guestPizza.getByText("Entre 3 personas")).toBeVisible();
+    const hostShares = hostPizza.getByRole("button", { name: "Entre 3 personas" });
+    const guestShares = guestPizza.getByRole("button", { name: "Entre 3 personas" });
+    const guestParts = guestPizza.getByRole("list", { name: "Partes de Pizza" });
+    await expect(guestShares).toHaveAttribute("aria-expanded", "false");
+    await expect(guestParts).toBeHidden();
+    await guestShares.click();
+    await expect(guestShares).toHaveAttribute("aria-expanded", "true");
+    await expect(guestParts.getByRole("listitem")).toHaveCount(3);
+    await expect(guestParts).toContainText("Cata");
+    await expect(guestParts).toContainText("Sofi");
+    await expect(guestParts).toContainText("Tú");
+    await guestShares.click();
+    await expect(guestShares).toHaveAttribute("aria-expanded", "false");
+    await expect(guestParts).toBeHidden();
+    await expect(parts).toBeHidden();
+    await hostShares.click();
     await expect(parts.getByRole("listitem")).toHaveCount(3);
     await expect(parts.getByText(/2\.667/)).toHaveCount(2);
     await expect(parts.getByText(/2\.666/)).toHaveCount(1);
@@ -218,6 +234,7 @@ test("only the host previews and edits a three-person split and other members up
     await guestPizza.getByRole("button", { name: "Soltar Pizza" }).click();
     await expect(parts.getByRole("listitem")).toHaveCount(1);
     await expect(parts).toContainText(/8\.000/);
+    await expect(hostPizza.getByRole("button", { name: /Entre .* personas/ })).toHaveCount(0);
     await guestPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Cata" }).click();
     await expect(parts.getByText(/4\.000/)).toHaveCount(2);
   } finally {
