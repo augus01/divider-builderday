@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTable } from "../lib/useTable";
 import { useRound, useFollowHost, markRoundSeen, GAMES, type CastigoKind, type GameKind } from "../lib/useRound";
+import { wasMemberAtRound } from "../lib/games";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
 
@@ -13,11 +14,11 @@ export default function Ronda({ billId, uid }: { billId: string; uid: string }) 
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
   if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
-  return <RondaView billId={billId} uid={uid} name={me.name} code={data.bill.code} memberNames={data.members.map((m) => [m.user_id, m.name] as const)} isHost={data.bill.host_id === uid} />;
+  return <RondaView billId={billId} uid={uid} name={me.name} joinedAt={me.joined_at} code={data.bill.code} memberNames={data.members.map((m) => [m.user_id, m.name] as const)} isHost={data.bill.host_id === uid} />;
 }
 
-function RondaView({ billId, uid, name, code, memberNames, isHost }: {
-  billId: string; uid: string; name: string; code: string; memberNames: (readonly [string, string])[]; isHost: boolean;
+function RondaView({ billId, uid, name, joinedAt, code, memberNames, isHost }: {
+  billId: string; uid: string; name: string; joinedAt?: string; code: string; memberNames: (readonly [string, string])[]; isHost: boolean;
 }) {
   const r = useRound(billId, uid, name);
   const [starting, setStarting] = useState(false);
@@ -28,11 +29,11 @@ function RondaView({ billId, uid, name, code, memberNames, isHost }: {
   }, [r.setIn]);
 
   const ranked = GAMES[r.game].ranked;
-  useFollowHost(r, billId, go);
+  useFollowHost(r, billId, go, { joinedAt });
 
   const inPlayers = r.players.filter((p) => p.in || p.uid === uid);
   const missing = memberNames.filter(([u]) => !r.players.some((p) => p.uid === u && p.in) && u !== uid).map(([, n]) => n);
-  const hasPendingLatest = Boolean(r.latestRound && !r.myScore(r.latestRound.id));
+  const hasPendingLatest = Boolean(r.latestRound && wasMemberAtRound(joinedAt, r.latestRound) && !r.myScore(r.latestRound.id));
 
   async function handleStart() {
     if (starting) return;

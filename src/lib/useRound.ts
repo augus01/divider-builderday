@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
-import { GAMES, plausible, type CastigoKind, type GameKind, type GameRound, type GameScore } from "./games";
+import { GAMES, plausible, wasMemberAtRound, type CastigoKind, type GameKind, type GameRound, type GameScore } from "./games";
 
 export { GAMES, plausible, type CastigoKind, type GameKind, type GameRound, type GameScore };
 
@@ -173,11 +173,13 @@ export function useRound(billId: string, uid: string, name: string) {
 }
 
 /** Si el anfitrión inició una ronda nueva, los invitados entran solos al juego. */
-export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go: (p: string) => void, enabled = true) {
+export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go: (p: string) => void, {
+  enabled = true, joinedAt,
+}: { enabled?: boolean; joinedAt?: string } = {}) {
   const latest = r.latestRound;
   const alreadyScored = latest ? r.myScore(latest.id) != null : false;
   useEffect(() => {
-    if (!enabled || !latest || alreadyScored) return;
+    if (!enabled || !latest || alreadyScored || !wasMemberAtRound(joinedAt, latest)) return;
     const seen = getSeenRoundId(billId);
     if (seen === latest.id) return;
     const ageMs = Date.now() - Date.parse(latest.created_at);
@@ -185,5 +187,5 @@ export function useFollowHost(r: ReturnType<typeof useRound>, billId: string, go
       markRoundSeen(billId, latest.id);
       go(`/b/${billId}/reflejos`);
     }
-  }, [enabled, latest, alreadyScored, billId, go]);
+  }, [enabled, latest, alreadyScored, joinedAt, billId, go]);
 }

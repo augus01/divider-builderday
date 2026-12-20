@@ -89,6 +89,17 @@ describe("computeLeaderboard", () => {
     expect(computeRoundSurcharge(board, r, { u1: 8000, u2: 2000 })).toBeNull();
   });
 
+  it("keeps past results complete when a new member joins between rounds", () => {
+    const lateMember = { ...members[2], joined_at: "2026-12-19T20:03:00Z" };
+    const table = [members[0], members[1], lateMember];
+    const scores = [score("r1", "u1", 210), score("r1", "u2", 300)];
+    const previous = computeLeaderboard(round(), scores, table);
+    expect(previous.pending).toEqual([]);
+    expect(previous.tiedLast.map((p) => p.uid)).toEqual(["u2"]);
+    const next = computeLeaderboard(round({ id: "r2", created_at: "2026-12-19T20:05:00Z" }), scores, table);
+    expect(next.pending.map((p) => p.uid)).toContain("u3");
+  });
+
   it("computes surcharge and discount split for ranked recargo round", () => {
     const r = round({ castigo_kind: "recargo", castigo_pct: 10 });
     const scores = [

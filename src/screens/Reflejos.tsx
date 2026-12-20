@@ -195,6 +195,8 @@ function Game({ billId, uid, name, members, isHost }: {
 
   const board = computeLeaderboard(round, r.scores, members);
   const finished = board.done.length;
+  const playerIds = new Set([...board.done, ...board.pending].map((p) => p.uid));
+  const playerCount = playerIds.size;
   const cls = phase === "go" ? "go" : phase === "done" ? "done" : "wait";
   const unit = GAMES[game].unit;
   const pulsoClock = elapsed < 1500 ? (elapsed / 1000).toFixed(2) : "?.??";
@@ -223,7 +225,7 @@ function Game({ billId, uid, name, members, isHost }: {
       go: `Toque ${Math.min(tapCount + 1, BEATS)} de ${BEATS}.`,
       early: "Toca al menos 4 veces al ritmo. Toca para intentarlo otra vez.",
     },
-  }[game][phase as "ready"] ?? `${unit}${stoppedSec ? ` · Paraste en ${stoppedSec} s` : ""} · Terminaron ${finished} de ${members.length}.`;
+  }[game][phase as "ready"] ?? `${unit}${stoppedSec ? ` · Paraste en ${stoppedSec} s` : ""} · Terminaron ${finished} de ${playerCount}.`;
 
   const pulse = game === "latido" && phase === "go"
     ? { transform: `scale(${beat % 2 ? 1 : 1.08})`, transition: "transform 80ms" }
@@ -264,7 +266,7 @@ function Game({ billId, uid, name, members, isHost }: {
         <h1 className="big num" style={{ fontSize: phase === "go" || phase === "ready" ? 120 : 72, ...pulse }}>{title}</h1>
         <p style={{ marginTop: 20, fontSize: 22, fontWeight: 500, lineHeight: 1.3, letterSpacing: "-.01em" }}>
           {phase === "done"
-            ? `${unit}${stoppedSec ? ` · Paraste en ${stoppedSec} s` : ""} · Terminaron ${finished} de ${members.length}.`
+            ? `${unit}${stoppedSec ? ` · Paraste en ${stoppedSec} s` : ""} · Terminaron ${finished} de ${playerCount}.`
             : sub}
         </p>
         {phase === "done" && saving && (
@@ -300,10 +302,10 @@ function Game({ billId, uid, name, members, isHost }: {
       ) : (
         <div>
           <p className="mono" style={{ marginBottom: 12, fontSize: 12, fontWeight: 500, letterSpacing: ".04em" }}>
-            Jugando {members.length} {members.length === 1 ? "persona" : "personas"} · Terminaron {finished}
+            Jugando {playerCount} {playerCount === 1 ? "persona" : "personas"} · Terminaron {finished}
           </p>
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {members.map((m) => (
+            {members.filter((m) => playerIds.has(m.user_id)).map((m) => (
               <span key={m.user_id} className={`player${m.user_id === uid ? " me" : ""}`}>
                 {m.user_id === uid ? "Tú" : m.name}
               </span>

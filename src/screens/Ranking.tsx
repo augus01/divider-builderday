@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTable } from "../lib/useTable";
 import { useRound, useFollowHost, markRoundSeen, GAMES, type GameKind } from "../lib/useRound";
-import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard } from "../lib/games";
+import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard, wasMemberAtRound } from "../lib/games";
 import { computeSplit, type Member } from "../lib/split";
 import { money } from "../lib/format";
 import { go } from "../App";
@@ -23,6 +23,7 @@ export default function Ranking({ billId, uid, resultsOnly = false }: { billId: 
       isHost={data.bill.host_id === uid}
       resultsOnly={resultsOnly}
       name={me.name}
+      joinedAt={me.joined_at}
       code={data.bill.code}
       members={data.members}
       parts={parts}
@@ -31,8 +32,9 @@ export default function Ranking({ billId, uid, resultsOnly = false }: { billId: 
   );
 }
 
-function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, currency }: {
-  billId: string; uid: string; isHost: boolean; resultsOnly: boolean; name: string; code: string; members: Member[]; parts: Record<string, number>; currency: string;
+function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members, parts, currency }: {
+  billId: string; uid: string; isHost: boolean; resultsOnly: boolean; name: string; joinedAt?: string; code: string;
+  members: Member[]; parts: Record<string, number>; currency: string;
 }) {
   const r = useRound(billId, uid, name);
   const [tab, setTab] = useState<Tab>("round");
@@ -40,7 +42,7 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
   const [restarting, setRestarting] = useState(false);
   const [restartError, setRestartError] = useState<string | null>(null);
 
-  useFollowHost(r, billId, go, !resultsOnly);
+  useFollowHost(r, billId, go, { enabled: !resultsOnly, joinedAt });
 
   const canLaunch = isHost && !resultsOnly;
   const label = (u: string, n: string) => (u === uid ? "Tú" : n);
@@ -76,6 +78,7 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
   const game = activeRound.game;
   const ranked = GAMES[game].ranked;
   const board = computeLeaderboard(activeRound, r.scores, members);
+  const playerCount = board.done.length + board.pending.length;
   const surchargeInfo = computeRoundSurcharge(board, activeRound, parts);
   const myRoundScore = r.myScore(activeRound.id);
   const standings = computeTableLeaderboard(r.rounds, r.scores, members);
@@ -105,7 +108,7 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
         <h1 className="h-screen">Ranking</h1>
         <p className="eyebrow" style={{ marginTop: 8 }}>
           {tab === "round"
-            ? `Ronda ${roundNumber} · ${GAMES[game].t} · ${members.length} ${members.length === 1 ? "jugador" : "jugadores"}`
+            ? `Ronda ${roundNumber} · ${GAMES[game].t} · ${playerCount} ${playerCount === 1 ? "jugador" : "jugadores"}`
             : `Tabla general · ${r.rounds.length} ${r.rounds.length === 1 ? "ronda" : "rondas"}`}
         </p>
       </div>
@@ -133,7 +136,7 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
 
       {tab === "round" ? (
         <>
-          {!resultsOnly && !myRoundScore && isLatest && (
+          {!resultsOnly && !myRoundScore && isLatest && wasMemberAtRound(joinedAt, activeRound) && (
             <button
               className="btn btn-primary btn-block"
               onClick={() => { markRoundSeen(billId, activeRound.id); go(`/b/${billId}/reflejos`); }}
@@ -210,10 +213,10 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
 
           {board.pending.length > 0 && (
             <p className="lede" style={{ fontSize: 15 }}>
-              Esperando a que termine toda la mesa… ({board.done.length} de {members.length})
+              Esperando a que termine toda la mesa… ({board.done.length} de {playerCount})
             </p>
           )}
-          {board.allDone && members.length === 1 && (
+          {board.allDone && playerCount === 1 && (
             <p className="lede" style={{ fontSize: 15 }}>
               Jugaste solo. Invita a la mesa con el QR para competir en el ranking.
             </p>
@@ -262,6 +265,7 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
                 const num = r.rounds.length - idx;
                 const rb = computeLeaderboard(rd, r.scores, members);
                 const top = rb.winners[0];
+                const playerCount = rb.done.length + rb.pending.length;
                 return (
                   <button
                     key={rd.id}
@@ -274,8 +278,8 @@ function View({ billId, uid, isHost, resultsOnly, name, code, members, parts, cu
                       <p className="name">Ronda {num} · {GAMES[rd.game].t}</p>
                       <p className="sub num">
                         {top
-                          ? `${GAMES[rd.game].ranked ? "1.º" : "Mejor"} ${label(top.uid, top.name)} (${top.ms} ms) · ${rb.done.length}/${members.length}`
-                          : `En curso · 0/${members.length}`}
+                          ? `${GAMES[rd.game].ranked ? "1.º" : "Mejor"} ${label(top.uid, top.name)} (${top.ms} ms) · ${rb.done.length}/${playerCount}`
+                          : `En curso · 0/${playerCount}`}
                       </p>
                     </div>
                     <span className="pill pill-gray">Ver</span>
