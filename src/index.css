@@ -257,7 +257,8 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .mesa-qr-card { display: none; }
 .mesa-side { display: none; }
 @media (width < 1024px) {
-  .mesa-page > .sticky-cta { position: static; }
+  .split-row-inline { flex-wrap: nowrap; align-items: flex-start; }
+  .split-row-inline > .split-actions { flex: none; flex-wrap: nowrap; white-space: nowrap; }
 }
 @media (min-width: 1024px) {
   .mesa-page { max-width: 1240px; padding-left: 40px; padding-right: 40px; }

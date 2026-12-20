@@ -24,34 +24,6 @@ function item(page: Page, name: string) {
   return page.locator(".list-row").filter({ has: page.getByText(name, { exact: true }) });
 }
 
-test("keeps the Mesa actions below a long item list on mobile", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 640 });
-  await createBill(page);
-  await page.getByRole("link", { name: "Anotar a mano" }).click();
-  await fillItem(page, "Plato 1", "1000");
-  for (let i = 2; i <= 8; i++) {
-    await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
-    await fillItem(page, `Plato ${i}`, "1000");
-  }
-  await page.getByLabel("Total impreso en la boleta").fill("8000");
-  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
-  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
-
-  const firstItem = item(page, "Plato 1");
-  const lastItem = item(page, "Plato 8");
-  const qr = page.getByRole("button", { name: "Mostrar QR para invitar" });
-  await firstItem.scrollIntoViewIfNeeded();
-  await expect(qr).not.toBeInViewport();
-  await lastItem.getByRole("button", { name: "Reclamar" }).click({ trial: true });
-  await qr.scrollIntoViewIfNeeded();
-  expect((await qr.boundingBox())!.y).toBeGreaterThan((await lastItem.boundingBox())!.y + (await lastItem.boundingBox())!.height);
-  await qr.click();
-  await expect(page.getByRole("dialog", { name: "Entra con tu teléfono" })).toBeVisible();
-  await page.getByRole("button", { name: "Listo", exact: true }).click();
-  await page.getByRole("button", { name: "Minijuegos" }).click();
-  await expect(page).toHaveURL(/\/ronda$/);
-});
-
 test("manual bill, live claims between two people, closure and persistent history", async ({ page, browser, baseURL }) => {
   await createBill(page);
   await page.getByRole("link", { name: "Anotar a mano" }).click();
@@ -108,6 +80,55 @@ test("manual bill, live claims between two people, closure and persistent histor
       await expect(person.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
       const entry = person.getByRole("region", { name: "Anteriores" }).getByRole("link", { name: /Cena de prueba/ });
       await expect(entry).toContainText(paid);
+    }
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("aligns split and claim actions beside long item titles on mobile", async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  const sharedName = "GitHub Copilot Business";
+  const guestName = "Midjourney Standard";
+  await fillItem(page, sharedName, "8000");
+  await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
+  await fillItem(page, guestName, "2000");
+  await page.getByLabel("Total impreso en la boleta").fill("10000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+  expect(code).toMatch(/^[A-F0-9]{6}$/);
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`${baseURL}/#/m/${code}`);
+    await guest.getByLabel("Tu nombre").fill("Pablo");
+    await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+    await item(guest, guestName).getByRole("button", { name: "Reclamar" }).click();
+    await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+    const shared = item(page, sharedName);
+    await shared.getByRole("button", { name: `Dividir ${sharedName}` }).click();
+    const editor = shared.getByRole("group", { name: `¿Quiénes comparten ${sharedName}?` });
+    await editor.getByRole("button", { name: "Seleccionar a todos" }).click();
+    await editor.getByRole("button", { name: "Guardar división" }).click();
+
+    const variants = [
+      [shared, sharedName, [`Soltar ${sharedName}`, `Editar división de ${sharedName}`]],
+      [item(page, guestName), guestName, [`Sumarme a ${guestName}, que tiene Pablo`, `Dividir ${guestName}`]],
+    ] as const;
+    for (const [row, title, labels] of variants) {
+      const actions = labels.map((name) => row.getByRole("button", { name, exact: true }));
+      for (const action of actions) await expect(action).toBeVisible();
+      const titleBox = (await row.getByText(title, { exact: true }).boundingBox())!;
+      const boxes = await Promise.all(actions.map((action) => action.boundingBox()));
+      for (const box of boxes) {
+        expect(box!.x).toBeGreaterThan(titleBox.x + titleBox.width);
+        expect(box!.y).toBeCloseTo(titleBox.y, 0);
+      }
     }
   } finally {
     await guestContext.close();

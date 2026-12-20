@@ -121,11 +121,12 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         const owners = parts.map((part) => part.userId);
         const mine = owners.includes(uid);
         const label = names(owners.map(nameOf));
+        const keepActionsInline = canEditSplit && (owners.length > 1 || (owners.length > 0 && !mine));
         const editing = canEditSplit && draft?.itemId === it.id;
         const preview = editing ? itemShares(it.line_total, draft.users.map((user_id) => ({ user_id, shares: 1 }))) : [];
         return (
           <div key={it.id} className="list-row split-row">
-            <div className="split-row-top">
+            <div className={`split-row-top${keepActionsInline ? " split-row-inline" : ""}`}>
               <div>
                 <p className="name">{it.name}{it.qty > 1 ? ` ×${it.qty}` : ""}</p>
                 <p className="sub num">
