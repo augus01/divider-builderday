@@ -31,6 +31,9 @@ export const GAMES: Record<GameKind, { t: string; d: string; unit: string; max: 
 export const plausible = (g: GameKind, ms: number | null | undefined): ms is number =>
   ms != null && Number.isFinite(ms) && ms >= GAMES[g].min && ms <= GAMES[g].max;
 
+export const wasMemberAtRound = (joinedAt: string | undefined, round: GameRound): boolean =>
+  !joinedAt || Date.parse(joinedAt) <= Date.parse(round.created_at);
+
 export type LeaderboardEntry = {
   uid: string;
   name: string;
@@ -75,7 +78,7 @@ export function computeLeaderboard(
 
   const doneIds = new Set(done.map((d) => d.uid));
   const pending = members
-    .filter((m) => !doneIds.has(m.user_id))
+    .filter((m) => !doneIds.has(m.user_id) && wasMemberAtRound(m.joined_at, round))
     .map((m) => ({ uid: m.user_id, name: m.name }));
 
   const allDone = pending.length === 0 && done.length > 0;

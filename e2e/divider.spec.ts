@@ -298,6 +298,10 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
 
   const code = await page.locator(".qr-code").textContent();
   expect(code).toMatch(/^[A-F0-9]{6}$/);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Compartir link" }).click();
+  await expect(page.getByRole("status")).toHaveText("Link copiado");
+  const inviteLink = await page.evaluate(() => navigator.clipboard.readText());
 
   const guestContext = await browser.newContext();
   try {
@@ -407,6 +411,25 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
     await guest.getByRole("button", { name: /Ronda 3 · Latido de mesa/ }).click();
     await expect(guest.getByRole("tab", { name: "Ronda 3" })).toBeVisible();
     await expect(guest.getByRole("button", { name: /^Jugar/ })).toHaveCount(0);
+
+    const lateGuestContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    try {
+      const lateGuest = await lateGuestContext.newPage();
+      await lateGuest.goto(inviteLink);
+      await lateGuest.getByLabel("Tu nombre").fill("Vale");
+      await Promise.all([
+        lateGuest.waitForResponse((res) => res.url().includes("/rest/v1/game_scores") && res.request().method() === "GET"),
+        lateGuest.getByRole("button", { name: "Entrar", exact: true }).click(),
+      ]);
+      const minigames = lateGuest.getByRole("button", { name: "Minijuegos", exact: true });
+      await expect(minigames).toBeInViewport();
+      await minigames.click();
+      await lateGuest.getByRole("tab", { name: "Tabla general (3)" }).click();
+      await lateGuest.getByRole("button", { name: /Ronda 1 · Pulso/ }).click();
+      await expect(lateGuest.getByRole("listitem").filter({ hasText: "Último" })).toContainText("Pablo");
+    } finally {
+      await lateGuestContext.close();
+    }
   } finally {
     await guestContext.close();
   }

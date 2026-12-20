@@ -9,8 +9,8 @@ import { Qr, ShareLink, joinUrl } from "../components/Qr";
 import { useRound, useFollowHost } from "../lib/useRound";
 
 /** Los invitados entran solos al juego cuando el anfitrión lo inicia. */
-function FollowHost({ billId, uid, name }: { billId: string; uid: string; name: string }) {
-  useFollowHost(useRound(billId, uid, name), billId, go);
+function FollowHost({ billId, uid, name, joinedAt }: { billId: string; uid: string; name: string; joinedAt?: string }) {
+  useFollowHost(useRound(billId, uid, name), billId, go, { joinedAt });
   return null;
 }
 
@@ -42,6 +42,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   if (!data || !split) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Abriendo la mesa…</div></main>;
 
   const { bill, members, items, claims } = data;
+  const me = members.find((m) => m.user_id === uid);
   const cur = bill.currency;
   const nameOf = (u: string) => (u === uid ? "Tú" : members.find((m) => m.user_id === u)?.name ?? "Alguien");
   const myPart = split.owed[uid] ?? 0;
@@ -266,7 +267,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
 
   return (
     <main className="app mesa-page">
-      {!isHost && <FollowHost billId={billId} uid={uid} name={members.find((m) => m.user_id === uid)?.name ?? "Invitado"} />}
+      {!isHost && me && <FollowHost billId={billId} uid={uid} name={me.name} joinedAt={me.joined_at} />}
       <header className="topbar">
         <Brand />
         <div className="row" style={{ gap: 12 }}>
