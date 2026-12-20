@@ -96,6 +96,109 @@ test("manual bill, live claims between two people, closure and persistent histor
   }
 });
 
+for (const ordering of ["close first", "unclaim sole owner first", "unclaim shared owner first"] as const) {
+  test(`close and unclaim use the same claim state: ${ordering}`, async ({ page, browser, baseURL }) => {
+    await createBill(page);
+    await page.getByRole("link", { name: "Anotar a mano" }).click();
+    await fillItem(page, "Pizza", "8000");
+    await page.getByLabel("Total impreso en la boleta").fill("8000");
+    await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+    const code = await page.locator(".qr-code").textContent();
+    expect(code).toMatch(/^[A-F0-9]{6}$/);
+
+    const guestContext = await browser.newContext();
+    const held = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    try {
+      const guest = await guestContext.newPage();
+      await guest.goto(`${baseURL}/#/m/${code}`);
+      await guest.getByLabel("Tu nombre").fill("Pablo");
+      await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+      await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+      const hostPizza = item(page, "Pizza");
+      const guestPizza = item(guest, "Pizza");
+      await guestPizza.getByRole("button", { name: "Reclamar" }).click();
+      await expect(hostPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Pablo" })).toBeVisible();
+      if (ordering === "unclaim shared owner first") {
+        await hostPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Pablo" }).click();
+        await expect(guestPizza.getByRole("button", { name: "Entre 2 personas" })).toBeVisible();
+        await expect(hostPizza.getByRole("button", { name: "Entre 2 personas" })).toBeVisible();
+      }
+
+      const unclaim = guestPizza.getByRole("button", { name: "Soltar Pizza" });
+      const close = page.getByRole("button", { name: "Cerrar mesa" });
+      const closeFirst = ordering === "close first";
+      const claimsURL = "**/rest/v1/claims**";
+      const closeURL = "**/rest/v1/rpc/close_bill";
+      await (closeFirst ? guest : page).route(closeFirst ? claimsURL : closeURL, async (route) => {
+        if (route.request().method() === (closeFirst ? "DELETE" : "POST")) {
+          held.resolve();
+          await release.promise;
+        }
+        await route.continue();
+      });
+      const unclaimResponse = guest.waitForResponse((res) => res.url().includes("/rest/v1/claims?") && res.request().method() === "DELETE");
+      const closeResponse = page.waitForResponse(closeURL);
+      page.once("dialog", (dialog) => dialog.accept());
+      if (closeFirst) {
+        await unclaim.click();
+        await held.promise;
+        await close.click();
+        expect((await closeResponse).ok()).toBe(true);
+        release.resolve();
+        const response = await unclaimResponse;
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({ message: "bill closed" });
+        await expect(guest.getByRole("alert")).toHaveText("La mesa ya está cerrada.");
+        await guest.reload();
+        await expect(guest.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+        await expect(guestPizza.getByText("Sin dueño")).not.toBeVisible();
+      } else {
+        await close.click();
+        await held.promise;
+        await unclaim.click();
+        expect((await unclaimResponse).ok()).toBe(true);
+        release.resolve();
+        const response = await closeResponse;
+        expect(response.status()).toBe(400);
+        expect(await response.json()).toMatchObject({
+          message: ordering === "unclaim sole owner first" ? "unclaimed items" : "claims changed",
+        });
+        await expect(page.getByRole("alert")).toBeVisible();
+        await expect(page.getByRole("heading", { name: "La cuenta quedó cerrada." })).not.toBeVisible();
+      }
+    } finally {
+      release.resolve();
+      await guestContext.close();
+    }
+  });
+}
+
+test("cannot close an open bill with no items", async ({ page, request }) => {
+  const created = page.waitForResponse("**/rest/v1/rpc/create_bill");
+  await createBill(page);
+  const response = await created;
+  const { id, host_id } = await response.json();
+  const { authorization, apikey } = await response.request().allHeaders();
+  const headers = { authorization, apikey };
+  const receiptURL = new URL("/rest/v1/rpc/replace_receipt", response.url());
+  const opened = await request.post(receiptURL.href, {
+    headers,
+    data: { p_bill_id: id, p_items: [], p_receipt: { status: "open", currency: "CLP", discount_total: 0, total: 0 } },
+  });
+  expect(opened.ok()).toBe(true);
+
+  const closeURL = new URL("/rest/v1/rpc/close_bill", receiptURL);
+  const closed = await request.post(closeURL.href, {
+    headers,
+    data: { b: id, amounts: { [host_id]: 0 }, claim_snapshot: {} },
+  });
+  expect(closed.status()).toBe(400);
+  expect(await closed.json()).toMatchObject({ message: "unclaimed items" });
+});
+
 test("the landing page and empty history are both reachable without any outings", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Ver mis salidas" }).click();
