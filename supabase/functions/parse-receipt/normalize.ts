@@ -12,6 +12,16 @@ export type RawReceipt = {
 
 export type NormItem = { name: string; qty: number; unit_price: number | null; line_total: number };
 
+const currencyCodes = new Set(Intl.supportedValuesOf?.("currency") ?? ["CLP"]);
+
+export function currencyCode(input: unknown): string | undefined {
+  if (typeof input !== "string") return;
+  const trimmed = input.trim();
+  if (!/^[A-Za-z]{3}$/.test(trimmed)) return;
+  const code = trimmed.toUpperCase();
+  return currencyCodes.has(code) ? code : undefined;
+}
+
 /** "$ 12.990" → 12990 · "12,990" → 12990 · "1.234,50" → 1235 · "-3.000" / "(3.000)" → -3000 */
 export function parseAmount(input: string | number | null | undefined): number | null {
   if (input == null) return null;
@@ -57,7 +67,7 @@ export function normalize(raw: RawReceipt) {
 
   return {
     merchant: raw.merchant?.trim() || null,
-    currency: (raw.currency || "CLP").toUpperCase().slice(0, 3),
+    currency: currencyCode(raw.currency) ?? "CLP",
     items,
     discounts,
     subtotal: parseAmount(raw.subtotal),
