@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { supabase, type Bill } from "../lib/supabase";
 import { money, storedName } from "../lib/format";
-import type { Salida } from "../lib/useSalidas";
+import { useSalidas, type Salida } from "../lib/useSalidas";
 import { go } from "../App";
 import { loadDemoReceipt } from "../lib/demo";
 import { Brand } from "../components/Logo";
@@ -18,7 +18,8 @@ function shortDate(iso: string) {
 const people = (n: number) => `${n} ${n === 1 ? "persona" : "personas"}`;
 const title = (s: Salida) => s.merchant?.trim() || "Salida sin nombre";
 
-export default function Salidas({ salidas }: { salidas: Salida[] }) {
+export default function Salidas({ uid }: { uid: string }) {
+  const { salidas, loading } = useSalidas(uid);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = salidas.filter((s) => s.status !== "closed");
@@ -47,6 +48,10 @@ export default function Salidas({ salidas }: { salidas: Salida[] }) {
     </button>
   );
 
+  if (loading) {
+    return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando tus salidas…</div></main>;
+  }
+
   return (
     <div className="salidas">
       <div className="wide">
@@ -65,6 +70,7 @@ export default function Salidas({ salidas }: { salidas: Salida[] }) {
         </div>
 
         {error && <div className="error" style={{ marginBottom: 16 }}>{error}</div>}
+        {!salidas.length && <p className="muted">Todavía no tienes salidas.</p>}
 
         {open.length > 0 && (
           <section aria-label="En curso">

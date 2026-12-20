@@ -80,10 +80,39 @@ test("manual bill, live claims between two people, closure and persistent histor
       await expect(person.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
       const entry = person.getByRole("region", { name: "Anteriores" }).getByRole("link", { name: /Cena de prueba/ });
       await expect(entry).toContainText(paid);
+
+      const landing = person.getByRole("heading", { name: /La cuenta es de todos/ });
+      await person.getByRole("link", { name: "Divider, inicio" }).click();
+      await expect(landing).toBeVisible();
+
+      await person.goto("/");
+      await person.reload();
+      await expect(landing).toBeVisible();
+      await person.getByRole("link", { name: "Ver mis salidas" }).click();
+      await expect(entry).toContainText(paid);
     }
   } finally {
     await guestContext.close();
   }
+});
+
+test("the landing page and empty history are both reachable without any outings", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Ver mis salidas" }).click();
+  await expect(page.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
+  await expect(page.getByText("Todavía no tienes salidas.")).toBeVisible();
+  await page.getByRole("link", { name: "Divider, inicio" }).click();
+  await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
+});
+
+test("the landing page is reachable when session initialization fails", async ({ page }) => {
+  await page.route("**/auth/v1/signup", (route) =>
+    route.fulfill({ status: 400, json: { message: "No se pudo iniciar sesión" } }),
+  );
+  await page.goto("/#/salidas");
+  await expect(page.getByText("No se pudo iniciar sesión")).toBeVisible();
+  await page.getByRole("link", { name: "Volver al inicio" }).click();
+  await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
 });
 
 test("aligns split and claim actions beside long item titles on mobile", async ({ page, browser, baseURL }) => {

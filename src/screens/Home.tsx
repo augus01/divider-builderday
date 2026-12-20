@@ -32,7 +32,7 @@ const SCREENS = [
 ];
 const scrollTo = (id: string) => (e: MouseEvent) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }); };
 
-export default function Home() {
+export default function Home({ hasSession }: { hasSession: boolean }) {
   const [asking, setAsking] = useState(false);
   const [name, setName] = useState(storedName.get());
   const [busy, setBusy] = useState(false);
@@ -87,6 +87,7 @@ export default function Home() {
               <p className="eyebrow show-m" style={{ textAlign: "center", marginTop: 4 }}>Sin instalar nada · Sin registrarte</p>
               <p className="eyebrow show-d" style={{ fontSize: 13 }}>Sin registrarte · Entras con un QR o un link</p>
             </div>
+            {hasSession && <a href="#/salidas" className="btn btn-ghost" style={{ marginTop: 12 }}>Ver mis salidas</a>}
           </div>
 
           <div className="panel live" aria-label="Ejemplo de un grupo">

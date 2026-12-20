@@ -139,7 +139,7 @@ function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
   return (
     <main className="cam">
       <header className="cam-top">
-        <a href="#/" className="cam-round" aria-label="Cerrar">{X}</a>
+        <a href="#/salidas" className="cam-round" aria-label="Cerrar">{X}</a>
         <h1>Foto de la boleta</h1>
         <span style={{ width: 44 }} aria-hidden="true" />
       </header>
@@ -209,7 +209,7 @@ function DesktopView({ billId, phase, preview, error, read, demo }: ViewProps) {
   return (
     <main className="app up-desk">
       <header className="step-top">
-        <a href="#/" className="icon-44" aria-label="Cerrar">{X}</a>
+        <a href="#/salidas" className="icon-44" aria-label="Cerrar">{X}</a>
         <p className="eyebrow">Paso 1 de 3</p>
       </header>
 
