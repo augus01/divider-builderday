@@ -298,13 +298,15 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </div>
 
       <div className="mesa-grid">
-        <aside className="mesa-qr-card">
-          <p className="eyebrow" style={{ marginBottom: 16 }}>Entra con tu teléfono</p>
-          <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
-          <p className="code" style={{ marginTop: 16 }}>{bill.code}</p>
-          <p className="ink-2" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
-          <div style={{ marginTop: 16 }}>{shareLink}</div>
-        </aside>
+        {!closed && (
+          <aside className="mesa-qr-card">
+            <p className="eyebrow" style={{ marginBottom: 16 }}>Entra con tu teléfono</p>
+            <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
+            <p className="code" style={{ marginTop: 16 }}>{bill.code}</p>
+            <p className="ink-2" style={{ marginTop: 8, fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
+            <div style={{ marginTop: 16 }}>{shareLink}</div>
+          </aside>
+        )}
 
         <div className="mesa-main stack" style={{ gap: 16 }}>
           <section className="panel tu-parte" aria-label="Tu parte">
@@ -322,6 +324,11 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           </section>
 
           <div className="falta-mobile">{falta}</div>
+          {!closed && done && (
+            <button type="button" className="btn btn-ghost btn-md btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>
+              Mostrar QR para invitar
+            </button>
+          )}
 
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
@@ -365,7 +372,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         )}
       </div>
 
-      {qrTrigger && (
+      {!closed && qrTrigger && (
         <ModalSheet labelledBy="qr-title" trigger={qrTrigger} onDismiss={() => setQrTrigger(null)}>
           <div className="sheet">
             <p id="qr-title" className="eyebrow">Entra con tu teléfono</p>

@@ -380,6 +380,48 @@ test("the landing page is reachable when session initialization fails", async ({
   await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
 });
 
+test("keeps the mobile QR invite available after the last claim until the bill closes", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await fillItem(page, "Pizza", "8000");
+  await page.getByLabel("Total impreso en la boleta").fill("8000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+  const invite = page.getByRole("button", { name: "Mostrar QR para invitar" });
+  await expect(invite).toBeVisible();
+  await item(page, "Pizza").getByRole("button", { name: "Reclamar" }).click();
+  const close = page.getByRole("button", { name: "Cerrar mesa" });
+  await expect(close).toBeEnabled();
+  await expect(invite).toBeInViewport();
+  await invite.click();
+  const dialog = page.getByRole("dialog", { name: "Entra con tu teléfono" });
+  const qrName = `Código QR para entrar a la mesa ${code}`;
+  await expect(dialog.getByRole("img", { name: qrName })).toBeVisible();
+  const dismiss = dialog.getByRole("button", { name: "Listo", exact: true });
+  await expect(dismiss).toBeFocused();
+  await dismiss.click();
+  await expect(dialog).toBeHidden();
+
+  await invite.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(invite).toBeFocused();
+
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(invite).toBeHidden();
+  await expect(page.getByRole("img", { name: qrName })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  page.once("dialog", (confirmation) => confirmation.accept());
+  await close.click();
+  await expect(page.getByText("Mesa cerrada", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(invite).toHaveCount(0);
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(page.getByRole("img", { name: qrName })).toHaveCount(0);
+});
+
 test("submits the latest invite code after changing links in the same tab", async ({ page }) => {
   await page.route("**/auth/v1/signup", (route) =>
     route.fulfill({
