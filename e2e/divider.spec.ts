@@ -24,6 +24,34 @@ function item(page: Page, name: string) {
   return page.locator(".list-row").filter({ has: page.getByText(name, { exact: true }) });
 }
 
+test("Review blocks negative totals but allows a fully discounted receipt", async ({ page }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await fillItem(page, "Pizza", "1000");
+  await page.getByRole("button", { name: "Descuento", exact: true }).click();
+  await page.getByLabel("Monto", { exact: true }).fill("1500");
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+
+  const total = page.getByLabel("Total impreso en la boleta");
+  const save = page.getByRole("button", { name: "Todo bien, crear la salida" });
+  await total.fill("-500");
+  await expect(save).toBeDisabled();
+  await expect(page.getByRole("status")).toHaveText("El descuento no puede superar la suma de los ítems.");
+
+  await expect(page.getByRole("button", { name: "Editar Descuento" })).toBeVisible();
+  await page.getByRole("button", { name: "Editar Descuento" }).click();
+  await page.getByLabel("Monto", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("El total impreso no puede ser negativo.");
+  await expect(save).toBeDisabled();
+
+  await total.fill("0");
+  await expect(page.getByRole("status")).toHaveText("Cuadra con la boleta");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByRole("img", { name: /Código QR para entrar/ })).toBeVisible();
+});
+
 test("Review blocks named items without an amount but saves with a blank row", async ({ page }) => {
   await createBill(page);
   await page.getByRole("link", { name: "Anotar a mano" }).click();
