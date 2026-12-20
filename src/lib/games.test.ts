@@ -124,6 +124,14 @@ describe("computeLeaderboard", () => {
     expect(board.syncPct).toBe(80);
     expect(board.tiedLast).toEqual([]);
   });
+
+  it("reports each payer's own surcharge when last place is tied", () => {
+    const r = round({ castigo_kind: "recargo", castigo_pct: 10 });
+    const scores = [score("r1", "u1", 200), score("r1", "u2", 400), score("r1", "u3", 400)];
+    const payout = computeRoundSurcharge(computeLeaderboard(r, scores, members), r, { u1: 8000, u2: 2000, u3: 5000 });
+    expect(payout?.losers.map(({ uid, extra }) => [uid, extra])).toEqual([["u2", 200], ["u3", 500]]);
+    expect(payout?.extra).toBe(700);
+  });
 });
 
 describe("computeTableLeaderboard", () => {

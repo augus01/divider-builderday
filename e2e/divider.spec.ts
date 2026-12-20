@@ -394,7 +394,12 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
     await guest.getByRole("button", { name: "Ver resultado de la mesa" }).click();
     await guest.getByRole("button", { name: "Ver la cuenta final" }).click();
     await guest.getByRole("button", { name: "Minijuegos", exact: true }).click();
+    const guestPayout = guest.getByRole("region", { name: "Resultado del recargo" });
+    await expect(guestPayout).toContainText("Ronda 1 · Pulso");
+    await expect(guestPayout).toContainText("Pablo (tú)");
+    await expect(guestPayout).toContainText("+$200");
     await guest.getByRole("tab", { name: "Tabla general (2)" }).click();
+    await expect(guestPayout).toContainText("+$200");
     const guestTableList = guest.getByRole("list", { name: "Tabla general de la mesa" });
     await expect(guestTableList).toContainText("Cata");
     await expect(guestTableList).toContainText("Tú");
@@ -424,6 +429,10 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
       const minigames = lateGuest.getByRole("button", { name: "Minijuegos", exact: true });
       await expect(minigames).toBeInViewport();
       await minigames.click();
+      const lateGuestPayout = lateGuest.getByRole("region", { name: "Resultado del recargo" });
+      await expect(lateGuestPayout).toContainText("Ronda 1 · Pulso");
+      await expect(lateGuestPayout).toContainText("Pablo");
+      await expect(lateGuestPayout).toContainText("+$200");
       await lateGuest.getByRole("tab", { name: "Tabla general (3)" }).click();
       await lateGuest.getByRole("button", { name: /Ronda 1 · Pulso/ }).click();
       await expect(lateGuest.getByRole("listitem").filter({ hasText: "Último" })).toContainText("Pablo");

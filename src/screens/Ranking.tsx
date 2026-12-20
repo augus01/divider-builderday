@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTable } from "../lib/useTable";
 import { useRound, useFollowHost, markRoundSeen, GAMES, type GameKind } from "../lib/useRound";
-import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard, wasMemberAtRound } from "../lib/games";
+import { computeLeaderboard, computeRoundSurcharge, computeTableLeaderboard, wasMemberAtRound, type RoundSurcharge } from "../lib/games";
 import { computeSplit, type Member } from "../lib/split";
 import { money } from "../lib/format";
 import { go } from "../App";
@@ -46,6 +46,8 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
 
   const canLaunch = isHost && !resultsOnly;
   const label = (u: string, n: string) => (u === uid ? "Tú" : n);
+  const discountSummary = ({ others, each }: RoundSurcharge) =>
+    `${others.map((o) => label(o.uid, o.name)).join(", ")} ${others.length > 1 ? "ahorran" : "ahorra"} ${money(each, currency)} cada uno. El total de la mesa no cambia.`;
 
   if (r.loading) {
     return (
@@ -82,6 +84,19 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
   const surchargeInfo = computeRoundSurcharge(board, activeRound, parts);
   const myRoundScore = r.myScore(activeRound.id);
   const standings = computeTableLeaderboard(r.rounds, r.scores, members);
+
+  let guestPayout = resultsOnly && tab === "round" && surchargeInfo
+    ? { round: activeRound, number: roundNumber, info: surchargeInfo }
+    : null;
+  if (resultsOnly && !guestPayout) {
+    for (const [index, round] of r.rounds.entries()) {
+      if (round.castigo_kind !== "recargo") continue;
+      const info = computeRoundSurcharge(computeLeaderboard(round, r.scores, members), round, parts);
+      if (!info) continue;
+      guestPayout = { round, number: r.rounds.length - index, info };
+      break;
+    }
+  }
 
   async function playAgain() {
     if (restarting) return;
@@ -133,6 +148,26 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
           Tabla general ({r.rounds.length})
         </button>
       </div>
+
+      {guestPayout && (
+        <section className="panel" aria-label="Resultado del recargo">
+          <p className="eyebrow" style={{ fontWeight: 500 }}>
+            Castigo · Recargo {guestPayout.round.castigo_pct}% · Ronda {guestPayout.number} · {GAMES[guestPayout.round.game].t}
+          </p>
+          <p style={{ marginTop: 10, fontWeight: 600 }}>Quién paga el recargo</p>
+          <dl style={{ margin: "6px 0 0" }}>
+            {guestPayout.info.losers.map((payer) => (
+              <div className="topbar" key={payer.uid}>
+                <dt>{payer.name}{payer.uid === uid && " (tú)"}</dt>
+                <dd className="num" style={{ margin: 0, fontSize: 24, color: "var(--brasa-on-panel)" }}>+{money(payer.extra, currency)}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="muted" style={{ marginTop: 10, fontSize: 14, lineHeight: 1.45 }}>
+            {discountSummary(guestPayout.info)}
+          </p>
+        </section>
+      )}
 
       {tab === "round" ? (
         <>
@@ -194,7 +229,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
             </section>
           )}
 
-          {surchargeInfo && (
+          {!resultsOnly && surchargeInfo && (
             <section className="panel">
               <p className="eyebrow" style={{ fontWeight: 500 }}>Castigo · Recargo {activeRound.castigo_pct}% sobre su parte</p>
               <p className="num" style={{ marginTop: 10, fontSize: 48, fontWeight: 500, lineHeight: 1, letterSpacing: "-.04em", color: "var(--brasa-on-panel)" }}>
@@ -205,8 +240,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
                   ? "Los pagas tú"
                   : `Los paga${surchargeInfo.losers.length > 1 ? "n" : ""} ${surchargeInfo.losers.map((l) => (l.uid === uid ? "tú" : l.name)).join(" y ")}`}{" "}
                 por quedar último{surchargeInfo.losers.length > 1 ? " (empate: cada uno sobre lo suyo)" : ""}.{" "}
-                {surchargeInfo.others.map((o) => label(o.uid, o.name)).join(", ")}{" "}
-                {surchargeInfo.others.length > 1 ? "ahorran" : "ahorra"} {money(surchargeInfo.each, currency)} cada uno. El total de la mesa no cambia.
+                {discountSummary(surchargeInfo)}
               </p>
             </section>
           )}
@@ -294,7 +328,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
       {(restartError || r.error) && <div className="error" role="alert">{restartError ?? r.error}</div>}
 
       <div className="stack" style={{ marginTop: "auto", gap: 12 }}>
-        {surchargeInfo && <p className="eyebrow">El castigo se aplica una sola vez</p>}
+        {(resultsOnly ? guestPayout : surchargeInfo) && <p className="eyebrow">El castigo se aplica una sola vez</p>}
         <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}`)}>Ver la cuenta final</button>
         {canLaunch && (
           <div className="row" style={{ gap: 10 }}>
