@@ -3,6 +3,7 @@ import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
 import { Qr, joinUrl } from "../components/Qr";
+import { shareLink } from "../lib/shareLink";
 
 const BACK = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>;
 const SHARE = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" /></svg>;
@@ -22,11 +23,8 @@ export default function Invitar({ billId, uid }: { billId: string; uid: string }
   const flash = (t: string) => { setNote(t); window.setTimeout(() => setNote(null), 2000); };
 
   async function share() {
-    const text = `Súmate a "${title}" en Divider. Código ${bill.code}`;
-    try {
-      if (navigator.share) await navigator.share({ title: "Divider", text, url });
-      else { await navigator.clipboard.writeText(url); flash("Link copiado"); }
-    } catch { /* el usuario canceló */ }
+    const feedback = await shareLink({ url, text: `Súmate a "${title}" en Divider. Código ${bill.code}` });
+    if (feedback !== null) flash(feedback);
   }
   async function copy() {
     try { await navigator.clipboard.writeText(bill.code); flash("Código copiado"); } catch { flash(`Código: ${bill.code}`); }
@@ -58,7 +56,7 @@ export default function Invitar({ billId, uid }: { billId: string; uid: string }
         <button className="btn btn-ghost btn-48" onClick={share}>{SHARE}Compartir link</button>
         <button className="btn btn-ghost btn-48" onClick={copy}>{COPY}Copiar código</button>
       </div>
-      <p role="status" className="eyebrow" style={{ textAlign: "center", minHeight: 16, color: "var(--menta-ink)" }}>{note}</p>
+      <p role="status" className="eyebrow" style={{ textAlign: "center", minHeight: 16, color: "var(--menta-ink)", overflowWrap: "anywhere" }}>{note}</p>
 
       <div>
         <div className="topbar" style={{ minHeight: 0, marginBottom: 10 }}>

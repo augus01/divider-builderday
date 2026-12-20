@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
+import { shareLink } from "../lib/shareLink";
 
 export function joinUrl(code: string) {
   return `${location.origin}${location.pathname}#/m/${code}`;
@@ -33,12 +34,8 @@ export function ShareLink({ url, text }: { url: string; text: string }) {
   const [note, setNote] = useState<string | null>(null);
   const flash = (t: string) => { setNote(t); window.setTimeout(() => setNote(null), 2000); };
   async function share() {
-    try {
-      if (navigator.share) { await navigator.share({ title: "Divider", text, url }); return; }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
-    }
-    try { await navigator.clipboard.writeText(url); flash("Link copiado"); } catch { flash(url); }
+    const feedback = await shareLink({ url, text });
+    if (feedback !== null) flash(feedback);
   }
   return (
     <div className="stack" style={{ gap: 6 }}>
