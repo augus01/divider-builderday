@@ -50,6 +50,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const tip = Math.round((myPart * bill.tip_pct) / 100);
   const closed = bill.status === "closed";
   const isHost = bill.host_id === uid;
+  const canEditSplit = isHost && !closed && members.length > 1;
   const paidOf = (u: string) => members.find((m) => m.user_id === u)?.amount_due ?? 0;
   const busy = closing || claimPending;
 
@@ -97,7 +98,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   }
 
   async function saveSplit() {
-    if (closed || busy || !draft?.users.length) return;
+    if (!canEditSplit || busy || !draft?.users.length) return;
     setClaimPending(true);
     setActionError(null);
     setSplitError(null);
@@ -119,7 +120,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         const owners = parts.map((part) => part.userId);
         const mine = owners.includes(uid);
         const label = names(owners.map(nameOf));
-        const editing = !closed && draft?.itemId === it.id;
+        const editing = canEditSplit && draft?.itemId === it.id;
         const preview = editing ? itemShares(it.line_total, draft.users.map((user_id) => ({ user_id, shares: 1 }))) : [];
         return (
           <div key={it.id} className="list-row split-row">
@@ -138,7 +139,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
                     aria-label={mine ? `Soltar ${it.name}` : owners.length ? `Sumarme a ${it.name}, que tiene ${label}` : undefined}>
                     {mine ? "Soltar" : owners.length ? "Sumarme" : "Reclamar"}
                   </button>
-                  {members.length > 1 && (
+                  {canEditSplit && (
                     <button className="btn btn-ghost btn-sm" disabled={busy} aria-expanded={editing}
                       aria-controls={editing ? `split-${it.id}` : undefined}
                       aria-label={`${owners.length > 1 ? "Editar división de" : "Dividir"} ${it.name}`}
@@ -294,7 +295,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
             {!closed && members.length > 1 && (
-              <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>Reclama lo tuyo o usa Dividir para elegir con quién lo compartes.</p>
+              <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
+                {isHost ? "Reclama lo tuyo o usa Dividir para elegir con quién lo compartes." : "Reclama lo tuyo. Solo el anfitrión puede usar Dividir."}
+              </p>
             )}
             {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
           </div>
