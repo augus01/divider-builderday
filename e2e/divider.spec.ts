@@ -1,0 +1,131 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const picture = {
+  name: "boleta.png",
+  mimeType: "image/png",
+  buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAP0lEQVR4AexROQoAMAhL/P+f286B1iEWHAxkEMEcxjIRMNHwAEmQd2ri+gjnKXjxvwNVyOb6DjJF3Y8DwO5gAwAA//8sXAUwAAAABklEQVQDADuLV+Fe3/nSAAAAAElFTkSuQmCC", "base64"),
+};
+
+async function createBill(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Crear una cuenta", exact: true }).first().click();
+  await page.getByLabel("Tu nombre").fill("Cata");
+  await page.getByRole("button", { name: "Abrir la mesa" }).click();
+  await expect(page.getByRole("heading", { name: "Sube la foto de la boleta" })).toBeVisible();
+}
+
+async function fillItem(page: Page, name: string, amount: string) {
+  await page.getByLabel("Detalle").fill(name);
+  await page.getByLabel("Monto", { exact: true }).fill(amount);
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+}
+
+function item(page: Page, name: string) {
+  return page.locator(".list-row").filter({ has: page.getByText(name, { exact: true }) });
+}
+
+test("manual bill, live claims between two people, closure and persistent history", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Cena de prueba");
+  await fillItem(page, "Pizza", "8000");
+  await page.getByRole("button", { name: "Agregar un ítem que falta" }).click();
+  await fillItem(page, "Jugo", "2000");
+  const total = page.getByLabel("Total impreso en la boleta");
+  const save = page.getByRole("button", { name: "Todo bien, crear la salida" });
+  await total.fill("11000");
+  await expect(page.getByText(/Faltan .* para cuadrar/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await total.fill("10000");
+  await expect(page.getByText("Cuadra con la boleta")).toBeVisible();
+  await save.click();
+
+  await expect(page.getByRole("img", { name: "Código QR para entrar a Cena de prueba" })).toBeVisible();
+  const code = await page.locator(".qr-code").textContent();
+  expect(code).toMatch(/^[A-F0-9]{6}$/);
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await guest.goto(`${baseURL}/#/m/${code}`);
+    await guest.getByLabel("Tu nombre").fill("Pablo");
+    await guest.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(page.getByText("Pablo", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+    const guestPizza = item(guest, "Pizza");
+    const hostPizza = item(page, "Pizza");
+    await guest.route("**/rest/v1/claims**", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fulfill({ status: 400, json: { message: "No se pudo guardar" } });
+    });
+    await guestPizza.getByRole("button", { name: "Reclamar" }).click();
+    await expect(guest.getByText("No pudimos actualizar el reclamo: No se pudo guardar")).toBeVisible();
+    await expect(guestPizza.getByRole("button", { name: "Reclamar" })).toBeEnabled();
+    await expect(hostPizza.getByText("Sin dueño")).toBeVisible();
+    await guest.unroute("**/rest/v1/claims**");
+
+    await guestPizza.getByRole("button", { name: "Reclamar" }).click();
+    await expect(hostPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Pablo" })).toBeVisible();
+    await guestPizza.getByRole("button", { name: "Soltar Pizza" }).click();
+    await expect(hostPizza.getByRole("button", { name: "Reclamar" })).toBeVisible();
+    await hostPizza.getByRole("button", { name: "Reclamar" }).click();
+    await expect(guestPizza.getByRole("button", { name: "Sumarme a Pizza, que tiene Cata" })).toBeVisible();
+    await item(guest, "Jugo").getByRole("button", { name: "Reclamar" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Cerrar mesa" }).click();
+    for (const [person, paid] of [[page, /Pagaste .*8\.800/], [guest, /Pagaste .*2\.200/]] as const) {
+      await expect(person.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+      await person.getByRole("link", { name: "Ver mis salidas" }).click();
+      await person.reload();
+      await expect(person.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
+      const entry = person.getByRole("region", { name: "Anteriores" }).getByRole("link", { name: /Cena de prueba/ });
+      await expect(entry).toContainText(paid);
+    }
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("uploads a receipt and reviews the mocked transcription", async ({ page, request }) => {
+  await createBill(page);
+  await page.route("**/functions/v1/parse-receipt", async (route) => {
+    const req = route.request();
+    const { bill_id } = req.postDataJSON();
+    const { authorization, apikey } = req.headers();
+    const rpcURL = new URL("/rest/v1/rpc/replace_receipt", req.url()).href;
+    const rows = [{ kind: "item", name: "Empanada", qty: 1, unit_price: 4500, line_total: 4500, position: 0 }];
+    const receipt = { status: "review", merchant: "Mercado", currency: "CLP", subtotal: 4500, discount_total: 0, total: 4500, parse_ok: true };
+    const response = await request.post(rpcURL, {
+      headers: { authorization, apikey },
+      data: { p_bill_id: bill_id, p_items: rows, p_receipt: receipt },
+    });
+    expect(response.ok()).toBeTruthy();
+    const invalid = await request.post(rpcURL, {
+      headers: { authorization, apikey },
+      data: {
+        p_bill_id: bill_id,
+        p_items: [{ ...rows[0], name: "No guardado" }],
+        p_receipt: { ...receipt, merchant: "No guardado", discount_total: null },
+      },
+    });
+    expect(invalid.ok()).toBeFalsy();
+    await route.fulfill({ json: { ok: true } });
+  });
+  const uploaded = page.waitForResponse((res) => res.request().method() === "POST" && res.url().includes("/storage/v1/object/receipts/"), { timeout: 10_000 });
+  await page.locator('input[type="file"]').setInputFiles(picture);
+  expect((await uploaded).ok()).toBeTruthy();
+  await expect(page.getByRole("heading", { name: "Revisa la boleta" })).toBeVisible();
+  await expect(page.getByLabel("Nombre de la salida")).toHaveValue("Mercado");
+  await expect(page.getByRole("button", { name: "Editar Empanada" })).toBeVisible();
+  await expect(page.getByText("Cuadra con la boleta")).toBeVisible();
+});
+
+test("shows OCR failure and lets the host switch to manual entry", async ({ page }) => {
+  await createBill(page);
+  await page.route("**/functions/v1/parse-receipt", (route) =>
+    route.fulfill({ status: 500, json: { error: "El lector no está disponible" } }));
+  await page.locator('input[type="file"]').setInputFiles(picture);
+  await expect(page.getByRole("alert")).toContainText("El lector no está disponible");
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await expect(page.getByRole("heading", { name: "Anota los gastos" })).toBeVisible();
+});

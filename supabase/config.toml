@@ -1,0 +1,7 @@
+project_id = "divider-builderday"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[auth.rate_limit]
+anonymous_users = 100
