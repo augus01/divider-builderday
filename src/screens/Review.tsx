@@ -61,7 +61,9 @@ export default function Review({ billId }: { billId: string }) {
   }, [rows]);
   const total = parseAmount(totalText);
   const diff = total == null ? null : total - computed;
-  const ok = diff === 0 && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
+  const totalError = computed < 0 ? "El descuento no puede superar la suma de los ítems."
+    : total != null && total < 0 ? "El total impreso no puede ser negativo." : null;
+  const ok = !totalError && diff === 0 && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
   const itemCount = rows.filter((r) => r.kind === "item").length;
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -187,10 +189,10 @@ export default function Review({ billId }: { billId: string }) {
               onChange={(e) => setTotalText(e.target.value)} />
           </label>
         </div>
-        <p className="row" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: ok ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
-          {ok ? <>{CHECK}Cuadra con la boleta</>
+        <p className="row" role="status" style={{ marginTop: 4, gap: 6, fontSize: 14, fontWeight: 500, color: ok ? "var(--menta-ink)" : "var(--brasa-ink)" }}>
+          {totalError ?? (ok ? <>{CHECK}Cuadra con la boleta</>
             : diff == null ? "Falta el total impreso"
-            : diff > 0 ? `Faltan ${money(diff, currency)} para cuadrar` : `Sobran ${money(-diff, currency)}`}
+            : diff > 0 ? `Faltan ${money(diff, currency)} para cuadrar` : `Sobran ${money(-diff, currency)}`)}
         </p>
       </div>
 
