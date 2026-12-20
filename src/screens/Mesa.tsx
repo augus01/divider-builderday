@@ -333,7 +333,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         {closed ? (
           <>
             <button className="btn btn-primary btn-block" onClick={() => go(minigamesPath)}>{isHost ? "¿Se la juegan?" : "Minijuegos"}</button>
-            <a href="#/" className="btn btn-ghost btn-block">Ver mis salidas</a>
+            <a href="#/salidas" className="btn btn-ghost btn-block">Ver mis salidas</a>
           </>
         ) : done ? (
           <>

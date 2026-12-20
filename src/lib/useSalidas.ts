@@ -31,12 +31,11 @@ type Row = {
 };
 
 /** Salidas del usuario: abiertas primero, luego de la más reciente a la más antigua. Sin borradores. */
-export function useSalidas(uid: string | null) {
+export function useSalidas(uid: string) {
   const [salidas, setSalidas] = useState<Salida[]>([]);
-  const [loading, setLoading] = useState(uid != null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!uid) { setSalidas([]); setLoading(false); return; }
     let alive = true;
     setLoading(true);
     (async () => {
@@ -86,9 +85,4 @@ export function useSalidas(uid: string | null) {
   }, [uid]);
 
   return { salidas, loading };
-}
-
-/** ¿Hay una sesión guardada en este teléfono? (para no mostrar la portada un instante a quien vuelve). */
-export function hasStoredSession() {
-  try { return Object.keys(localStorage).some((k) => k.startsWith("sb-") && k.endsWith("-auth-token")); } catch { return false; }
 }
