@@ -144,6 +144,34 @@ test("the landing page is reachable when session initialization fails", async ({
   await expect(page.getByRole("heading", { name: /La cuenta es de todos/ })).toBeVisible();
 });
 
+test("submits the latest invite code after changing links in the same tab", async ({ page }) => {
+  await page.route("**/auth/v1/signup", (route) =>
+    route.fulfill({
+      json: {
+        access_token: "test-access-token",
+        refresh_token: "test-refresh-token",
+        expires_in: 3600,
+        token_type: "bearer",
+        user: { id: "11111111-1111-4111-8111-111111111111" },
+      },
+    }),
+  );
+  await page.route("**/rest/v1/rpc/join_bill", (route) =>
+    route.fulfill({ status: 400, json: { message: "not found" } }),
+  );
+
+  await page.goto("/#/m/A1B2C3");
+  await expect(page.getByText("Mesa A1B2C3", { exact: true })).toBeVisible();
+  await page.getByLabel("Tu nombre").fill("Pablo");
+
+  await page.evaluate(() => { location.hash = "/m/D4E5F6"; });
+  await expect(page.getByText("Mesa D4E5F6", { exact: true })).toBeVisible();
+
+  const submission = page.waitForRequest("**/rest/v1/rpc/join_bill");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  expect((await submission).postDataJSON()).toEqual({ bill_code: "D4E5F6", member_name: "Pablo" });
+});
+
 test("aligns split and claim actions beside long item titles on mobile", async ({ page, browser, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await createBill(page);
