@@ -50,6 +50,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const tip = Math.round((myPart * bill.tip_pct) / 100);
   const closed = bill.status === "closed";
   const isHost = bill.host_id === uid;
+  const minigamesPath = `/b/${billId}/${isHost ? "ronda" : "minijuegos"}`;
   const paidOf = (u: string) => members.find((m) => m.user_id === u)?.amount_due ?? 0;
   const busy = closing || claimPending;
 
@@ -311,12 +312,12 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       <div className="sticky-cta stack" style={{ gap: 10 }}>
         {closed ? (
           <>
-            <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Se la juegan?</button>
+            <button className="btn btn-primary btn-block" onClick={() => go(minigamesPath)}>{isHost ? "¿Se la juegan?" : "Minijuegos"}</button>
             <a href="#/" className="btn btn-ghost btn-block">Ver mis salidas</a>
           </>
         ) : done ? (
           <>
-            <button className="btn btn-primary btn-block" onClick={() => go(`/b/${billId}/ronda`)}>¿Una ronda?</button>
+            <button className="btn btn-primary btn-block" onClick={() => go(minigamesPath)}>{isHost ? "¿Una ronda?" : "Minijuegos"}</button>
             {isHost && (
               <button className="btn btn-ghost btn-block" onClick={closeBill} disabled={closing || claimPending}>
                 {closing ? "Cerrando…" : "Cerrar mesa"}
@@ -326,7 +327,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
         ) : (
           <>
             <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => setShowQr(true)}>Mostrar QR para invitar</button>
-            {isHost && <button className="btn btn-ghost btn-block" onClick={() => go(`/b/${billId}/ronda`)}>Minijuegos</button>}
+            <button className="btn btn-ghost btn-block" onClick={() => go(minigamesPath)}>Minijuegos</button>
           </>
         )}
       </div>
