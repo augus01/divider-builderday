@@ -24,6 +24,45 @@ function item(page: Page, name: string) {
   return page.locator(".list-row").filter({ has: page.getByText(name, { exact: true }) });
 }
 
+test("Review blocks named items without an amount but saves with a blank row", async ({ page }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Cena de prueba");
+  await fillItem(page, "Pizza", "8000");
+
+  const total = page.getByLabel("Total impreso en la boleta");
+  const add = page.getByRole("button", { name: "Agregar un ítem que falta" });
+  const save = page.getByRole("button", { name: "Todo bien, crear la salida" });
+  await total.fill("8000");
+  await add.click();
+  await page.getByLabel("Detalle").fill("Jugo");
+  await expect(save).toBeDisabled();
+  await expect(page.getByLabel("Monto", { exact: true })).toHaveAccessibleDescription("Falta el monto");
+
+  await page.getByLabel("Monto", { exact: true }).fill("0");
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+  const jugo = page.getByRole("button", { name: "Editar Jugo" });
+  await expect(jugo).toHaveAccessibleDescription("Falta el monto");
+  await expect(save).toBeDisabled();
+  await jugo.click();
+  await fillItem(page, "Jugo", "2000");
+  await total.fill("10000");
+  await expect(save).toBeEnabled();
+
+  await add.click();
+  await page.getByLabel("Detalle").fill("Postre");
+  await expect(save).toBeDisabled();
+  await page.getByRole("button", { name: "Quitar" }).click();
+  await expect(save).toBeEnabled();
+  await add.click();
+  await save.click();
+  await expect(page.getByRole("img", { name: "Código QR para entrar a Cena de prueba" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver a revisar la boleta" }).click();
+  await expect(page.getByRole("button", { name: "Editar Pizza" })).toBeVisible();
+  await expect(jugo).toBeVisible();
+  await expect(page.getByText("2 ítems", { exact: true })).toBeVisible();
+});
+
 test("manual bill, live claims between two people, closure and persistent history", async ({ page, browser, baseURL }) => {
   await createBill(page);
   await page.getByRole("link", { name: "Anotar a mano" }).click();
