@@ -360,8 +360,8 @@ h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 600; }
 .cam-frame { position: absolute; top: 20px; bottom: 50px; left: 50%; width: min(270px, calc(100% - 60px)); height: calc(100% - 70px); transform: translateX(-50%); }
 .cam-status { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: var(--r-pill); background: rgba(10, 10, 11, .85); font-size: 13px; white-space: nowrap; }
 .cam-error { margin: 12px 20px 0; font-size: 13px; color: var(--brasa-on-panel); text-align: center; }
-.cam-modes { margin-top: 20px; display: flex; justify-content: center; gap: 6px; }
-.cam-modes > * { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500; color: var(--on-panel-2); }
+.cam-modes { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cam-modes > * { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: var(--r-pill); font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--on-panel-2); }
 .cam-modes .on { background: var(--on-panel); color: var(--ink); }
 .cam-modes button { background: none; border: 0; font: inherit; font-size: 13px; font-weight: 500; color: var(--on-panel-2); cursor: pointer; }
 .cam-modes button:disabled { opacity: .5; cursor: default; }
@@ -444,3 +444,23 @@ button.cam-shutter { appearance: none; background: none; padding: 0; }
   .salida-live-amt { font-size: 17px; }
   .salida-row { padding: 12px 20px; gap: 24px; }
 }
+
+/* ---------- Carga con el logo ---------- */
+.logo-loader { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; overflow: hidden; background: var(--canvas); color: var(--ink); }
+.logo-loader-mark { position: relative; width: 88px; height: 92px; }
+.logo-loader-mark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.logo-loader.spin .logo-loader-mark { animation: spin .9s linear infinite; }
+.logo-loader.open { pointer-events: none; animation: loader-fade .7s ease-in forwards; }
+.logo-loader.open svg:first-child { animation: loader-left .7s cubic-bezier(.6, 0, .9, .4) forwards; }
+.logo-loader.open svg:last-child { animation: loader-right .7s cubic-bezier(.6, 0, .9, .4) forwards; }
+@keyframes loader-left { to { transform: translateX(calc(-50vw - 100%)); } }
+@keyframes loader-right { to { transform: translateX(calc(50vw + 100%)); } }
+@keyframes loader-fade { to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .logo-loader.spin .logo-loader-mark { animation: none; } }
+
+/* ---------- Varias boletas en una mesa ---------- */
+.receipt + .receipt { margin-top: 24px; }
+.receipt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.receipt-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.receipt-head h3 { font-size: 18px; line-height: 1.2; letter-spacing: -.02em; }
+.receipt-actions { display: flex; gap: 8px; flex: none; }

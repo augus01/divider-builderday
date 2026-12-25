@@ -24,11 +24,13 @@ function useIsMobile() {
 }
 
 /** Paso 1 de 3: foto de la boleta. Mobile abre la cámara en vivo; desktop pide subir la imagen. */
-export default function Upload({ billId, uid }: { billId: string; uid: string }) {
+export default function Upload({ billId, uid, receiptId }: { billId: string; uid: string; receiptId?: string }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("pick");
   const [error, setError] = useState<string | null>(null);
   const isMobile = useIsMobile();
+  const suffix = receiptId ? `/${receiptId}` : "";
+  const reviewPath = `/b/${billId}/revision${suffix}`;
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -43,17 +45,21 @@ export default function Upload({ billId, uid }: { billId: string; uid: string })
       const path = `${uid}/${billId}-${Date.now()}.jpg`;
       const up = await supabase.storage.from("receipts").upload(path, blob, { contentType: "image/jpeg", upsert: true });
       if (up.error) throw up.error;
-      const upd = await supabase.from("bills").update({ receipt_path: path }).eq("id", billId);
-      if (upd.error) throw upd.error;
+      if (!receiptId) {
+        const upd = await supabase.from("bills").update({ receipt_path: path }).eq("id", billId);
+        if (upd.error) throw upd.error;
+      }
 
       setPhase("reading");
-      const { error } = await supabase.functions.invoke("parse-receipt", { body: { bill_id: billId } });
+      const { error } = await supabase.functions.invoke("parse-receipt", {
+        body: receiptId ? { receipt: { id: receiptId, bill_id: billId, path } } : { bill_id: billId },
+      });
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const msg = ctx ? (await ctx.json().catch(() => null))?.error : null;
         throw new Error(msg ?? error.message);
       }
-      go(`/b/${billId}/revision`);
+      go(reviewPath);
     } catch (e) {
       setPhase("pick");
       setPreview(null);
@@ -65,20 +71,26 @@ export default function Upload({ billId, uid }: { billId: string; uid: string })
     setError(null);
     setPhase("reading");
     try {
-      await loadDemoReceipt(billId);
-      go(`/b/${billId}/revision`);
+      await loadDemoReceipt(billId, receiptId);
+      go(reviewPath);
     } catch (e) {
       setPhase("pick");
       setError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  const props = { billId, phase, preview, error, read, demo };
+  const props = {
+    reviewPath, equalPath: `/b/${billId}/pareja${suffix}`, closePath: receiptId ? `/b/${billId}` : "/salidas",
+    step: receiptId ? "Otra boleta" : "Paso 1 de 3", phase, preview, error, read, demo,
+  };
   return isMobile ? <CameraView {...props} /> : <DesktopView {...props} />;
 }
 
 type ViewProps = {
-  billId: string;
+  reviewPath: string;
+  equalPath: string;
+  closePath: string;
+  step: string;
   phase: Phase;
   preview: string | null;
   error: string | null;
@@ -88,7 +100,7 @@ type ViewProps = {
 
 /* ---------------- Mobile: cámara en vivo ---------------- */
 
-function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
+function CameraView({ reviewPath, equalPath, closePath, step, phase, preview, error, read, demo }: ViewProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [live, setLive] = useState(false);
@@ -139,7 +151,7 @@ function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
   return (
     <main className="cam">
       <header className="cam-top">
-        <a href="#/salidas" className="cam-round" aria-label="Cerrar">{X}</a>
+        <a href={`#${closePath}`} className="cam-round" aria-label="Cerrar">{X}</a>
         <h1>Foto de la boleta</h1>
         <span style={{ width: 44 }} aria-hidden="true" />
       </header>
@@ -163,7 +175,8 @@ function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
 
       <div className="cam-modes">
         <span className="on">Foto</span>
-        <a href={`#/b/${billId}/revision`}>Anotar a mano</a>
+        <a href={`#${reviewPath}`}>Anotar a mano</a>
+        <a href={`#${equalPath}`}>Partes iguales</a>
         <button type="button" disabled={busy} onClick={() => { stop(); demo(); }}>Probar sin boleta</button>
       </div>
 
@@ -183,14 +196,14 @@ function CameraView({ billId, phase, preview, error, read, demo }: ViewProps) {
         )}
         <span style={{ width: 52 }} aria-hidden="true" />
       </div>
-      <p className="cam-step">Paso 1 de 3</p>
+      <p className="cam-step">{step}</p>
     </main>
   );
 }
 
 /* ---------------- Desktop: subir imagen ---------------- */
 
-function DesktopView({ billId, phase, preview, error, read, demo }: ViewProps) {
+function DesktopView({ reviewPath, equalPath, closePath, step, phase, preview, error, read, demo }: ViewProps) {
   const [over, setOver] = useState(false);
   const busy = phase !== "pick";
 
@@ -209,8 +222,8 @@ function DesktopView({ billId, phase, preview, error, read, demo }: ViewProps) {
   return (
     <main className="app up-desk">
       <header className="step-top">
-        <a href="#/salidas" className="icon-44" aria-label="Cerrar">{X}</a>
-        <p className="eyebrow">Paso 1 de 3</p>
+        <a href={`#${closePath}`} className="icon-44" aria-label="Cerrar">{X}</a>
+        <p className="eyebrow">{step}</p>
       </header>
 
       <div>
@@ -247,7 +260,8 @@ function DesktopView({ billId, phase, preview, error, read, demo }: ViewProps) {
       )}
       {error && <p className="drop-error" role="alert">No pudimos leerla: {error}. Prueba otra foto o anótala a mano.</p>}
 
-      <a href={`#/b/${billId}/revision`} className="btn btn-ghost btn-block">Anotar a mano</a>
+      <a href={`#${reviewPath}`} className="btn btn-ghost btn-block">Anotar a mano</a>
+      <a href={`#${equalPath}`} className="btn btn-ghost btn-block">Partes iguales, solo con el total</a>
       <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={demo}>Probar sin boleta (datos de ejemplo)</button>
     </main>
   );

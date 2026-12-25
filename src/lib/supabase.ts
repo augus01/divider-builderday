@@ -45,10 +45,22 @@ export type Bill = {
 export type Item = {
   id: string;
   bill_id: string;
+  receipt_id: string;
   kind: "item" | "discount";
   name: string;
   qty: number;
   unit_price: number | null;
   line_total: number;
   position: number;
+};
+
+/** Una boleta de la mesa. `review` = el anfitrión todavía no la confirma. */
+export type Receipt = {
+  id: string;
+  bill_id: string;
+  status: "review" | "open";
+  split_mode: "items" | "equal";
+  merchant: string | null;
+  total: number | null;
+  parse_ok: boolean | null;
 };
