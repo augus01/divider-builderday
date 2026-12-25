@@ -7,6 +7,7 @@ import Home from "./screens/Home";
 const screens = {
   Join: () => import("./screens/Join"),
   Upload: () => import("./screens/Upload"),
+  Dividir: () => import("./screens/Dividir"),
   Review: () => import("./screens/Review"),
   Mesa: () => import("./screens/Mesa"),
   Ronda: () => import("./screens/Ronda"),
@@ -17,6 +18,7 @@ const screens = {
 };
 const Join = lazy(screens.Join);
 const Upload = lazy(screens.Upload);
+const Dividir = lazy(screens.Dividir);
 const Review = lazy(screens.Review);
 const Mesa = lazy(screens.Mesa);
 const Ronda = lazy(screens.Ronda);
@@ -25,7 +27,7 @@ const Ranking = lazy(screens.Ranking);
 const Invitar = lazy(screens.Invitar);
 const Salidas = lazy(screens.Salidas);
 
-type BillView = "upload" | "review" | "equal" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
+type BillView = "upload" | "choose" | "review" | "items" | "equal" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
 type Route =
   | { name: "landing" }
   | { name: "salidas" }
@@ -33,8 +35,8 @@ type Route =
   | { name: BillView; billId: string; arg?: string };
 
 const VIEWS: Record<string, BillView> = {
-  boleta: "upload", revision: "review", pareja: "equal", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
-  minijuegos: "minijuegos", detalle: "table",
+  boleta: "upload", division: "choose", revision: "review", items: "items", pareja: "equal", qr: "invite",
+  ronda: "ronda", reflejos: "reflejos", ranking: "ranking", minijuegos: "minijuegos", detalle: "table",
 };
 
 function parseHash(): Route {
@@ -94,8 +96,10 @@ function renderScreen(route: Exclude<Route, { name: "landing" }>, uid: string) {
     case "salidas": return <Salidas uid={uid} />;
     case "join": return <Join code={route.code} />;
     case "upload": return <Upload key={route.arg} billId={route.billId} uid={uid} receiptId={route.arg} />;
-    case "review":
-    case "equal": return <Review key={route.arg} billId={route.billId} receiptId={route.arg} equal={route.name === "equal"} />;
+    case "choose": return <Dividir key={route.arg} billId={route.billId} receiptId={route.arg} />;
+    case "review": return <Review key={route.arg} billId={route.billId} receiptId={route.arg} />;
+    case "items":
+    case "equal": return <Review key={`${route.name}/${route.arg}`} billId={route.billId} receiptId={route.arg} equal={route.name === "equal"} />;
     case "invite": return <Invitar billId={route.billId} uid={uid} fromMesa={route.arg === "mesa"} />;
     case "table": return <Mesa billId={route.billId} uid={uid} receiptId={route.arg} />;
     case "ronda": return <Ronda billId={route.billId} uid={uid} />;

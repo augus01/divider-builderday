@@ -10,3 +10,7 @@ export function canSaveReview(rows: ReviewRow[], diff: number | null) {
   return diff === 0 && !rows.some(isMissingReviewAmount)
     && rows.some((r) => r.kind === "item" && parseAmount(r.amount));
 }
+
+/** "EL MUELLE" → "El Muelle"; lo demás queda igual. */
+export const niceName = (m: string | null) =>
+  !m ? "" : m === m.toUpperCase() ? m.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : m;

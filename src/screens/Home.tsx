@@ -52,7 +52,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
     if (demo) {
       try { await loadDemoReceipt(id); } catch (e) { setBusy(false); return setError(e instanceof Error ? e.message : String(e)); }
       setBusy(false);
-      return go(`/b/${id}/revision`);
+      return go(`/b/${id}/division`);
     }
     setBusy(false);
     go(`/b/${id}/boleta`);

@@ -62,7 +62,7 @@ export default function Upload({ billId, uid, receiptId }: { billId: string; uid
         throw new Error(msg ?? error.message);
       }
       await prefetchTable(billId);
-      go(reviewPath);
+      go(`/b/${billId}/division${suffix}`);
     } catch (e) {
       setPhase("pick");
       setPreview(null);
@@ -76,7 +76,7 @@ export default function Upload({ billId, uid, receiptId }: { billId: string; uid
     try {
       await loadDemoReceipt(billId, receiptId);
       await prefetchTable(billId);
-      go(reviewPath);
+      go(`/b/${billId}/division${suffix}`);
     } catch (e) {
       setPhase("pick");
       setError(e instanceof Error ? e.message : String(e));

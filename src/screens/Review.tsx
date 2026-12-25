@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase, type Bill, type Item, type Receipt } from "../lib/supabase";
 import { cachedTable, prefetchTable, type TableData } from "../lib/useTable";
 import { money } from "../lib/format";
-import { canSaveReview, isMissingReviewAmount } from "../lib/review";
+import { canSaveReview, isMissingReviewAmount, niceName } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
 import { go } from "../App";
 import { LogoLoader } from "../components/LogoLoader";
@@ -13,9 +13,6 @@ type Row = { key: string; id?: string; kind: "item" | "discount"; name: string; 
 const toRow = (it: Item): Row => ({
   key: it.id, id: it.id, kind: it.kind, name: it.name, qty: it.qty, amount: String(Math.abs(it.line_total)),
 });
-/** "EL MUELLE" → "El Muelle"; lo demás queda igual. */
-const niceName = (m: string | null) =>
-  !m ? "" : m === m.toUpperCase() ? m.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()) : m;
 const newKey = () => Math.random().toString(36).slice(2);
 
 const BACK = <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>;
@@ -25,11 +22,14 @@ const CHECK = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
 
 const AMOUNT_WARNING = <><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</>;
 
-/** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida o sumarle otra boleta. */
-export default function Review({ billId, receiptId, equal: startEqual }: { billId: string; receiptId?: string; equal: boolean }) {
+/**
+ * Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida o sumarle otra boleta.
+ * Sin `equal` parte con el modo guardado en la boleta.
+ */
+export default function Review({ billId, receiptId, equal: startEqual }: { billId: string; receiptId?: string; equal?: boolean }) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [extra, setExtra] = useState(false);
-  const [equal, setEqual] = useState(startEqual);
+  const [equal, setEqual] = useState(startEqual ?? false);
   const [bill, setBill] = useState<Bill | null>(null);
   const [title, setTitle] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -50,7 +50,7 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
       const current = (receiptId ? receipts.find((r) => r.id === receiptId) : receipts[0]) ?? null;
       setReceipt(current);
       setExtra(receipts.length > 0 && current !== receipts[0]);
-      if (current?.split_mode === "equal") setEqual(true);
+      if (startEqual === undefined && current?.split_mode === "equal") setEqual(true);
       setTitle(niceName(current?.merchant ?? null));
       setTotalText(current?.total != null ? String(current.total) : "");
       const list = items.filter((i) => i.receipt_id === current?.id);
@@ -67,7 +67,7 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
       if (!touched.current && JSON.stringify(fresh) !== JSON.stringify(known)) show(fresh);
     });
     return () => { alive = false; };
-  }, [billId, receiptId]);
+  }, [billId, receiptId, startEqual]);
 
   const currency = bill?.currency ?? "CLP";
   const { itemsSum, discountSum, computed } = useMemo(() => {
@@ -140,11 +140,15 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
 
   const read = receipt?.parse_ok != null;
   const fromMesa = receiptId !== undefined && receipt?.status === "open";
+  const suffix = receiptId ? `/${receiptId}` : "";
+  const [backPath, backLabel] = fromMesa ? [`/b/${billId}`, "Volver a la mesa"]
+    : read ? [`/b/${billId}/division${suffix}`, "Volver a elegir cómo dividir"]
+    : [`/b/${billId}/boleta${suffix}`, "Volver a la foto"];
   return (
     <main className="app" style={{ paddingTop: 16 }}
       onChangeCapture={() => { touched.current = true; }} onClickCapture={() => { touched.current = true; }}>
       <header className="step-top">
-        <a href={fromMesa ? `#/b/${billId}` : `#/b/${billId}/boleta${receiptId ? `/${receiptId}` : ""}`} className="icon-44" aria-label={fromMesa ? "Volver a la mesa" : "Volver a la foto"}>{BACK}</a>
+        <a href={`#${backPath}`} className="icon-44" aria-label={backLabel}>{BACK}</a>
         <p className="eyebrow">{extra ? "Otra boleta" : "Paso 2 de 3"}</p>
       </header>
 

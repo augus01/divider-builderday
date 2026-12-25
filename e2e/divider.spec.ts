@@ -702,6 +702,9 @@ test("uploads a receipt and reviews the mocked transcription", async ({ page, re
   const uploaded = page.waitForResponse((res) => res.request().method() === "POST" && res.url().includes("/storage/v1/object/receipts/"), { timeout: 10_000 });
   await page.locator('input[type="file"]').setInputFiles(picture);
   expect((await uploaded).ok()).toBeTruthy();
+  await expect(page.getByRole("heading", { name: "¿Cómo la dividen?" })).toBeVisible();
+  await expect(page.getByText("$4.500")).toBeVisible();
+  await page.getByRole("button", { name: /^Por ítem/ }).click();
   await expect(page.getByRole("heading", { name: "Revisa la boleta" })).toBeVisible();
   await expect(page.getByLabel("Nombre de la salida")).toHaveValue("Mercado");
   await expect(page.getByRole("button", { name: "Editar Empanada" })).toBeVisible();
@@ -1050,8 +1053,8 @@ test("an unfinished extra receipt stays out of the total and blocks closing unti
   await page.getByRole("button", { name: "Ir a la cuenta" }).click();
   await page.getByRole("button", { name: "Agregar otra boleta" }).click();
   await page.getByRole("button", { name: /Probar sin boleta/ }).click();
-  await expect(page.getByRole("heading", { name: "Revisa la boleta" })).toBeVisible();
-  await page.evaluate(() => { location.hash = location.hash.replace(/\/revision.*/, ""); });
+  await expect(page.getByRole("heading", { name: "¿Cómo la dividen?" })).toBeVisible();
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/division.*/, ""); });
 
   const pending = page.getByRole("region", { name: /sin terminar/ });
   await expect(pending).toBeVisible();
@@ -1065,6 +1068,54 @@ test("an unfinished extra receipt stays out of the total and blocks closing unti
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Cerrar mesa" }).click();
   await expect(page.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+});
+
+test("after a scan, an equal split goes straight to the QR, or to the table for an extra receipt", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createBill(page);
+  await page.getByRole("button", { name: /Probar sin boleta/ }).click();
+  await expect(page.getByRole("heading", { name: "¿Cómo la dividen?" })).toBeVisible();
+  await expect(page.getByText("$378.000")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("split-choice.png") });
+  await page.getByRole("button", { name: /^Partes iguales/ }).click();
+  await expect(page.getByRole("img", { name: "Código QR para entrar a Suscripciones de IA" })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("split-choice-qr.png") });
+
+  // Se puede volver y cambiar a por ítem sin perder lo leído.
+  await page.getByRole("link", { name: "Volver a revisar la boleta" }).click();
+  await expect(page.getByLabel("Total de la boleta")).toHaveValue("378000");
+  await page.getByRole("link", { name: "Volver a elegir cómo dividir" }).click();
+  await page.getByRole("button", { name: /^Por ítem/ }).click();
+  await expect(page.getByRole("button", { name: "Editar Claude Max" })).toBeVisible();
+  await expect(page.getByText("Cuadra con la boleta")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("split-choice-items.png") });
+  await page.getByRole("link", { name: "Volver a elegir cómo dividir" }).click();
+  await page.getByRole("button", { name: /^Partes iguales/ }).click();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await expect(yourPart(page)).toContainText("$378.000");
+
+  await page.getByRole("button", { name: "Agregar otra boleta" }).click();
+  await page.getByRole("button", { name: /Probar sin boleta/ }).click();
+  await expect(page.getByText("Otra boleta", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Partes iguales/ }).click();
+  await expect(yourPart(page)).toContainText("$756.000");
+  await page.screenshot({ path: testInfo.outputPath("split-choice-extra.png") });
+});
+
+test("a scan without a readable total asks for it before splitting equally", async ({ page }) => {
+  await createBill(page);
+  await page.route("**/rest/v1/rpc/replace_receipt", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.p_receipt.status === "review") Object.assign(body.p_receipt, { total: null, parse_ok: false });
+    await route.continue({ postData: JSON.stringify(body) });
+  });
+  await page.getByRole("button", { name: /Probar sin boleta/ }).click();
+  await expect(page.getByText("No pudimos leer el total.")).toBeVisible();
+  await page.getByRole("button", { name: /^Partes iguales/ }).click();
+  await page.getByLabel("Total de la boleta").fill("9000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await expect(yourPart(page)).toContainText("$9.000");
 });
 
 test("only the host can write receipts", async ({ page, browser, baseURL, request }) => {
