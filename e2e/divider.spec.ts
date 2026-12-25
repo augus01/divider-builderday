@@ -1075,31 +1075,31 @@ test("after a scan, an equal split goes straight to the QR, or to the table for 
   await createBill(page);
   await page.getByRole("button", { name: /Probar sin boleta/ }).click();
   await expect(page.getByRole("heading", { name: "¿Cómo la dividen?" })).toBeVisible();
-  await expect(page.getByText("$378.000")).toBeVisible();
+  await expect(page.getByText("$10.000")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("split-choice.png") });
   await page.getByRole("button", { name: /^Partes iguales/ }).click();
-  await expect(page.getByRole("img", { name: "Código QR para entrar a Suscripciones de IA" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Código QR para entrar a Café La Esquina" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("split-choice-qr.png") });
 
   // Se puede volver y cambiar a por ítem sin perder lo leído.
   await page.getByRole("link", { name: "Volver a revisar la boleta" }).click();
-  await expect(page.getByLabel("Total de la boleta")).toHaveValue("378000");
+  await expect(page.getByLabel("Total de la boleta")).toHaveValue("10000");
   await page.getByRole("link", { name: "Volver a elegir cómo dividir" }).click();
   await page.getByRole("button", { name: /^Por ítem/ }).click();
-  await expect(page.getByRole("button", { name: "Editar Claude Max" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Editar Cappuccino" })).toBeVisible();
   await expect(page.getByText("Cuadra con la boleta")).toBeVisible();
   await expect(page.getByRole("group", { name: "Cómo se divide" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("split-choice-items.png") });
   await page.getByRole("link", { name: "Volver a elegir cómo dividir" }).click();
   await page.getByRole("button", { name: /^Partes iguales/ }).click();
   await page.getByRole("button", { name: "Ir a la cuenta" }).click();
-  await expect(yourPart(page)).toContainText("$378.000");
+  await expect(yourPart(page)).toContainText("$10.000");
 
   await page.getByRole("button", { name: "Agregar otra boleta" }).click();
   await page.getByRole("button", { name: /Probar sin boleta/ }).click();
   await expect(page.getByText("Otra boleta", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^Partes iguales/ }).click();
-  await expect(yourPart(page)).toContainText("$756.000");
+  await expect(yourPart(page)).toContainText("$26.000");
   await page.screenshot({ path: testInfo.outputPath("split-choice-extra.png") });
 });
 

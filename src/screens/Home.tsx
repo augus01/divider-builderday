@@ -195,7 +195,7 @@ export default function Home({ hasSession }: { hasSession: boolean }) {
         <ModalSheet labelledBy="ask-title" trigger={askTrigger} onDismiss={() => setAskTrigger(null)} dismissible={!busy}>
           <form className="sheet" onSubmit={(e) => { e.preventDefault(); void newBill(); }}>
             <h2 id="ask-title" style={{ fontSize: 28, letterSpacing: "-.03em" }}>¿Cómo te llamas?</h2>
-            <p className="lede" style={{ fontSize: 15 }}>{demo ? "Así te ve la mesa. Cargamos las suscripciones de IA de una startup para que las dividas con tu equipo." : "Así te ve la mesa. Después fotografías la boleta."}</p>
+            <p className="lede" style={{ fontSize: 15 }}>{demo ? "Así te ve la mesa. Cargamos una boleta de ejemplo para que la dividas con tu grupo." : "Así te ve la mesa. Después fotografías la boleta."}</p>
             <label className="field-label">
               <span className="eyebrow">Tu nombre</span>
               <input className="field" data-sheet-focus value={name} maxLength={40} placeholder="Ej: Cata" autoComplete="given-name"
