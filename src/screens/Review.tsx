@@ -140,9 +140,10 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
 
   const read = receipt?.parse_ok != null;
   const fromMesa = receiptId !== undefined && receipt?.status === "open";
+  const chosen = read && !fromMesa;
   const suffix = receiptId ? `/${receiptId}` : "";
   const [backPath, backLabel] = fromMesa ? [`/b/${billId}`, "Volver a la mesa"]
-    : read ? [`/b/${billId}/division${suffix}`, "Volver a elegir cómo dividir"]
+    : chosen ? [`/b/${billId}/division${suffix}`, "Volver a elegir cómo dividir"]
     : [`/b/${billId}/boleta${suffix}`, "Volver a la foto"];
   return (
     <main className="app" style={{ paddingTop: 16 }}
@@ -172,10 +173,12 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
           placeholder={extra ? "Ej: Bebidas" : "Ej: Comida en El Muelle"} onChange={(e) => setTitle(e.target.value)} />
       </label>
 
-      <div className="tabs" role="group" aria-label="Cómo se divide">
-        <button type="button" className={`tab${equal ? "" : " on"}`} aria-pressed={!equal} onClick={() => setEqual(false)}>Por ítem</button>
-        <button type="button" className={`tab${equal ? " on" : ""}`} aria-pressed={equal} onClick={() => setEqual(true)}>Partes iguales</button>
-      </div>
+      {!chosen && (
+        <div className="tabs" role="group" aria-label="Cómo se divide">
+          <button type="button" className={`tab${equal ? "" : " on"}`} aria-pressed={!equal} onClick={() => setEqual(false)}>Por ítem</button>
+          <button type="button" className={`tab${equal ? " on" : ""}`} aria-pressed={equal} onClick={() => setEqual(true)}>Partes iguales</button>
+        </div>
+      )}
 
       {equal ? (
         <label className="field-label">

@@ -1088,6 +1088,7 @@ test("after a scan, an equal split goes straight to the QR, or to the table for 
   await page.getByRole("button", { name: /^Por ítem/ }).click();
   await expect(page.getByRole("button", { name: "Editar Claude Max" })).toBeVisible();
   await expect(page.getByText("Cuadra con la boleta")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Cómo se divide" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("split-choice-items.png") });
   await page.getByRole("link", { name: "Volver a elegir cómo dividir" }).click();
   await page.getByRole("button", { name: /^Partes iguales/ }).click();
