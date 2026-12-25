@@ -10,7 +10,7 @@ const SHARE = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
 const COPY = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a1 1 0 0 1 1-1h10" /></svg>;
 
 /** Paso 3 de 3: QR y código para que el resto entre. Muestra en vivo quién ya entró. */
-export default function Invitar({ billId, uid }: { billId: string; uid: string }) {
+export default function Invitar({ billId, uid, fromMesa }: { billId: string; uid: string; fromMesa: boolean }) {
   const { data, error } = useTable(billId);
   const [note, setNote] = useState<string | null>(null);
 
@@ -35,7 +35,7 @@ export default function Invitar({ billId, uid }: { billId: string; uid: string }
   return (
     <main className="app" style={{ paddingTop: 16 }}>
       <header className="step-top">
-        <a href={`#/b/${billId}/revision`} className="icon-44" aria-label="Volver a revisar la boleta">{BACK}</a>
+        <a href={fromMesa ? `#/b/${billId}` : `#/b/${billId}/revision`} className="icon-44" aria-label={fromMesa ? "Volver a la mesa" : "Volver a revisar la boleta"}>{BACK}</a>
         <p className="eyebrow">Paso 3 de 3</p>
       </header>
 

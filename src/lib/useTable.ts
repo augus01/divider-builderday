@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SetStateAction } from "react";
-import { supabase, type Bill, type Item } from "./supabase";
+import { supabase, type Bill, type Item, type Receipt } from "./supabase";
 import type { Claim, Member } from "./split";
 
-export type TableData = { bill: Bill; members: Member[]; items: Item[]; claims: Claim[] };
+export type TableData = { bill: Bill; members: Member[]; receipts: Receipt[]; items: Item[]; claims: Claim[] };
 
 type Part = keyof TableData;
-const parts = ["bill", "members", "items", "claims"] as const;
+const parts = ["bill", "members", "receipts", "items", "claims"] as const;
 const batchWindowMs = 50;
 
 type Scope = { billId: string };
@@ -17,10 +17,10 @@ type Snapshot = {
 };
 
 function complete(data: Partial<TableData>): TableData | null {
-  return data.bill && data.members && data.items && data.claims ? data as TableData : null;
+  return data.bill && data.members && data.receipts && data.items && data.claims ? data as TableData : null;
 }
 
-/** Carga la mesa y la mantiene al día con Realtime (ítems, reclamos, miembros y cuenta). */
+/** Carga la mesa y la mantiene al día con Realtime (boletas, ítems, reclamos, miembros y cuenta). */
 export function useTable(billId: string) {
   const scope = useMemo(() => ({ billId }), [billId]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -44,10 +44,11 @@ export function useTable(billId: string) {
     const queries = {
       bill: () => supabase.from("bills").select("*").eq("id", billId).single(),
       members: () => supabase.from("bill_members").select("*").eq("bill_id", billId).order("joined_at"),
+      receipts: () => supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").eq("bill_id", billId).order("created_at"),
       items: () => supabase.from("items").select("*").eq("bill_id", billId).order("position"),
       claims: () => supabase.from("claims").select("*").eq("bill_id", billId),
     };
-    const versions = { bill: 0, members: 0, items: 0, claims: 0 };
+    const versions = { bill: 0, members: 0, receipts: 0, items: 0, claims: 0 };
     const pending = new Set<Part>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
@@ -102,7 +103,7 @@ export function useTable(billId: string) {
     void load();
 
     const channel = supabase.channel(`mesa:${billId}`, { config: { postgres_changes_options: { wait: true } } });
-    const tables = { bill: "bills", members: "bill_members", items: "items", claims: "claims" };
+    const tables = { bill: "bills", members: "bill_members", receipts: "receipts", items: "items", claims: "claims" };
     for (const part of parts) {
       const table = tables[part];
       const column = part === "bill" ? "id" : "bill_id";

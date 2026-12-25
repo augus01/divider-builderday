@@ -113,12 +113,15 @@ Deno.serve(async (req) => {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "no autenticado" }, 401);
 
-    const { bill_id } = await req.json();
-    const { data: bill } = await userClient.from("bills").select("id, host_id, receipt_path").eq("id", bill_id).single();
+    // `receipt` agrega o reemplaza una boleta puntual; solo `bill_id` lee la primera boleta de la mesa.
+    const { bill_id, receipt } = await req.json();
+    const { data: bill } = await userClient.from("bills").select("id, host_id, receipt_path").eq("id", receipt?.bill_id ?? bill_id).single();
     if (!bill || bill.host_id !== user.id) return json({ error: "solo el anfitrión puede leer la boleta" }, 403);
-    if (!bill.receipt_path) return json({ error: "la cuenta no tiene boleta" }, 400);
+    const path = receipt ? receipt.path : bill.receipt_path;
+    if (receipt && !String(path).startsWith(`${user.id}/`)) return json({ error: "boleta inválida" }, 400);
+    if (!path) return json({ error: "la cuenta no tiene boleta" }, 400);
 
-    const { data: file, error: dlErr } = await admin.storage.from("receipts").download(bill.receipt_path);
+    const { data: file, error: dlErr } = await admin.storage.from("receipts").download(path);
     if (dlErr || !file) return json({ error: "no se pudo descargar la boleta" }, 500);
     const type = file.type.includes("png") ? "png" : file.type.includes("webp") ? "webp" : "jpeg";
 
@@ -133,6 +136,7 @@ Deno.serve(async (req) => {
     ];
     const { error } = await userClient.rpc("replace_receipt", {
       p_bill_id: bill.id,
+      p_receipt_id: receipt?.id ?? null,
       p_items: rows,
       p_receipt: {
         status: "review",

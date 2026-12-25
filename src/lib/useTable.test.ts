@@ -68,7 +68,7 @@ vi.mock("react", () => ({
   useEffect: (...args: Parameters<typeof hooks.useEffect>) => hooks.useEffect(...args),
 }));
 
-type Relation = "bills" | "bill_members" | "items" | "claims";
+type Relation = "bills" | "bill_members" | "receipts" | "items" | "claims";
 type Event = "INSERT" | "UPDATE" | "DELETE";
 type Row = Record<string, unknown>;
 type Response = { data: unknown; error?: { message: string } };
@@ -132,7 +132,7 @@ function defer(table: Relation) {
 
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const tablesQueried = () => queries.map(({ table }) => table);
-const allTables = ["bills", "bill_members", "items", "claims"];
+const allTables = ["bills", "bill_members", "receipts", "items", "claims"];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -150,7 +150,7 @@ describe("useTable", () => {
     expect(view.initial.data).toBeNull();
     await tick();
     expect(tablesQueried()).toEqual(allTables);
-    expect(view.render().data).toEqual({ bill: { id: "a" }, members: [], items: [], claims: [] });
+    expect(view.render().data).toEqual({ bill: { id: "a" }, members: [], receipts: [], items: [], claims: [] });
 
     queries.length = 0;
     channel.emit("claims", "INSERT", { bill_id: "b" });
@@ -206,7 +206,7 @@ describe("useTable", () => {
     oldClaims(stale);
     await tick();
 
-    expect(view.render().data).toEqual({ bill: { id: "a" }, members: [], items: [], claims: [{ shares: 2 }] });
+    expect(view.render().data).toEqual({ bill: { id: "a" }, members: [], receipts: [], items: [], claims: [{ shares: 2 }] });
     expect(view.render().error).toBeNull();
   });
 

@@ -5,6 +5,7 @@ import { useSalidas, type Salida } from "../lib/useSalidas";
 import { go } from "../App";
 import { loadDemoReceipt } from "../lib/demo";
 import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 
 const Plus = ({ size = 20 }: { size?: number }) => (
   <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
@@ -48,11 +49,12 @@ export default function Salidas({ uid }: { uid: string }) {
     </button>
   );
 
-  if (loading) {
-    return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando tus salidas…</div></main>;
-  }
+  const loader = <LogoLoader key="loader" label="Cargando tus salidas…" ready={!loading} />;
+  if (loading) return <>{loader}</>;
 
   return (
+    <>
+    {loader}
     <div className="salidas">
       <div className="wide">
         <header className="topbar salidas-top">
@@ -98,7 +100,7 @@ export default function Salidas({ uid }: { uid: string }) {
                       <div className="bar"><div style={{ width: `${s.live.pct}%` }} /></div>
                       <div className="topbar" style={{ marginTop: 10, minHeight: 0 }}>
                         <span style={{ fontSize: 13, color: "var(--on-panel-2)" }}>
-                          {s.live.owned} de {s.live.items} ítems con dueño
+                          {s.live.items ? `${s.live.owned} de ${s.live.items} ítems con dueño` : "En partes iguales"}
                           <span className="salidas-desk"> · Total {money(s.total, s.currency)}</span>
                         </span>
                         <span className="num salida-live-amt">Tu parte {money(s.live.myPart, s.currency)}</span>
@@ -132,5 +134,6 @@ export default function Salidas({ uid }: { uid: string }) {
         <div className="sticky-cta salidas-mob">{cta("btn-block")}</div>
       </div>
     </div>
+    </>
   );
 }

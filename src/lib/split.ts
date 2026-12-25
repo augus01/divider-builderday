@@ -1,4 +1,4 @@
-import type { Item } from "./supabase";
+import type { Item, Receipt } from "./supabase";
 
 export type Claim = { item_id: string; user_id: string; bill_id: string; shares: number };
 export type Member = { bill_id: string; user_id: string; name: string; is_host: boolean; joined_at?: string; amount_due?: number | null };
@@ -25,17 +25,30 @@ export function itemShares(total: number, claims: Pick<Claim, "user_id" | "share
 export type Split = {
   /** Lo que debe cada persona (ítems − descuento proporcional), sin propina. */
   owed: Record<string, number>;
-  /** Ítems que reclamó cada persona, con su fracción. */
-  lines: Record<string, { name: string; fraction: number }[]>;
+  /** Lo que lleva cada persona: ítems reclamados con su fracción y su parte de las boletas parejas. */
+  lines: Record<string, { name: string; fraction: number; equal?: true }[]>;
   byItem: Record<string, ReturnType<typeof itemShares>>;
   tableTotal: number;
   assigned: number;
   missing: number;
   itemCount: number;
   ownedCount: number;
+  /** Hay algo que cobrar y nada queda sin dueño. */
+  done: boolean;
 };
 
-export function computeSplit(items: Item[], claims: Claim[], members: Member[], billTotal: number | null): Split {
+/** Boletas que cuentan para la mesa: las listas o, si ninguna lo está, las que se están revisando. */
+export function activeReceipts(receipts: Receipt[]) {
+  const open = receipts.filter((r) => r.status === "open");
+  return open.length ? open : receipts;
+}
+
+/** Parte de cada miembro en una boleta que se divide pareja. */
+export function equalShares(total: number, members: Pick<Member, "user_id">[]) {
+  return itemShares(total, members.map(({ user_id }) => ({ user_id, shares: 1 })));
+}
+
+export function computeSplit(items: Item[], claims: Claim[], members: Member[], receipts: Receipt[]): Split {
   const uids = members.map((m) => m.user_id);
   const memberIds = new Set(uids);
   const claimsByItem = new Map<string, Claim[]>();
@@ -45,38 +58,57 @@ export function computeSplit(items: Item[], claims: Claim[], members: Member[], 
     if (itemClaims) itemClaims.push(claim);
     else claimsByItem.set(claim.item_id, [claim]);
   }
-  const sub: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
+  const owed: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
   const lines: Split["lines"] = Object.fromEntries(uids.map((u) => [u, []]));
   const byItem: Split["byItem"] = {};
-  let unassigned = 0;
-  let discount = 0;
-  let itemsSum = 0;
+  let tableTotal = 0;
   let itemCount = 0;
   let ownedCount = 0;
+  let equalCount = 0;
 
-  for (const it of items) {
-    if (it.kind === "discount") { discount += Math.abs(it.line_total); continue; }
-    itemCount++;
-    itemsSum += it.line_total;
-    const cs = claimsByItem.get(it.id);
-    if (!cs) { unassigned += it.line_total; continue; }
-    ownedCount++;
-    const parts = itemShares(it.line_total, cs);
-    byItem[it.id] = parts;
-    for (const { userId, amount, fraction } of parts) {
-      sub[userId] += amount;
-      lines[userId].push({ name: it.name, fraction });
+  for (const receipt of activeReceipts(receipts)) {
+    if (receipt.split_mode === "equal") {
+      equalCount++;
+      const total = receipt.total ?? 0;
+      tableTotal += total;
+      for (const { userId, amount, fraction } of equalShares(total, members)) {
+        owed[userId] += amount;
+        lines[userId].push({ name: receipt.merchant?.trim() || "la cuenta", fraction, equal: true });
+      }
+      continue;
     }
+
+    const sub: Record<string, number> = Object.fromEntries(uids.map((u) => [u, 0]));
+    let unassigned = 0;
+    let discount = 0;
+    let itemsSum = 0;
+    for (const it of items) {
+      if (it.receipt_id !== receipt.id) continue;
+      if (it.kind === "discount") { discount += Math.abs(it.line_total); continue; }
+      itemCount++;
+      itemsSum += it.line_total;
+      const cs = claimsByItem.get(it.id);
+      if (!cs) { unassigned += it.line_total; continue; }
+      ownedCount++;
+      const parts = itemShares(it.line_total, cs);
+      byItem[it.id] = parts;
+      for (const { userId, amount, fraction } of parts) {
+        sub[userId] += amount;
+        lines[userId].push({ name: it.name, fraction });
+      }
+    }
+    tableTotal += receipt.total ?? itemsSum - discount;
+
+    // El descuento de una boleta se reparte en proporción a lo consumido en ella (lo sin dueño también carga su parte).
+    const discParts = largestRemainder(discount, [...uids.map((u) => sub[u]), unassigned]);
+    uids.forEach((u, i) => { owed[u] += sub[u] - discParts[i]; });
   }
 
-  // El descuento se reparte en proporción a lo consumido (lo sin dueño también carga su parte).
-  const discParts = largestRemainder(discount, [...uids.map((u) => sub[u]), unassigned]);
-  const owed: Record<string, number> = {};
-  uids.forEach((u, i) => { owed[u] = sub[u] - discParts[i]; });
-
-  const tableTotal = billTotal ?? itemsSum - discount;
   const assigned = uids.reduce((a, u) => a + owed[u], 0);
-  return { owed, lines, byItem, tableTotal, assigned, missing: Math.max(0, tableTotal - assigned), itemCount, ownedCount };
+  return {
+    owed, lines, byItem, tableTotal, assigned, missing: Math.max(0, tableTotal - assigned), itemCount, ownedCount,
+    done: itemCount + equalCount > 0 && ownedCount === itemCount,
+  };
 }
 
 /** Recargo: el último paga `pct`% del total de la mesa y el resto lo recibe de descuento. */

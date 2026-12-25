@@ -470,19 +470,14 @@ test("keeps the mobile QR invite available after the last claim until the bill c
   await expect(close).toBeEnabled();
   await expect(invite).toBeInViewport();
   await invite.click();
-  const dialog = page.getByRole("dialog", { name: "Entra con tu teléfono" });
+  await expect(page.getByText("Salida lista · en vivo")).toBeVisible();
+  await expect(page.getByRole("img", { name: /Código QR para entrar a / })).toBeVisible();
+  await expect(page.locator(".qr-code")).toHaveText(code!);
+  await expect(page.getByRole("button", { name: "Copiar código" })).toBeVisible();
+  await page.getByRole("link", { name: "Volver a la mesa" }).click();
+  await expect(invite).toBeVisible();
+
   const qrName = `Código QR para entrar a la mesa ${code}`;
-  await expect(dialog.getByRole("img", { name: qrName })).toBeVisible();
-  const dismiss = dialog.getByRole("button", { name: "Listo", exact: true });
-  await expect(dismiss).toBeFocused();
-  await dismiss.click();
-  await expect(dialog).toBeHidden();
-
-  await invite.click();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(invite).toBeFocused();
-
   await page.setViewportSize({ width: 1366, height: 900 });
   await expect(invite).toBeHidden();
   await expect(page.getByRole("img", { name: qrName })).toBeVisible();
@@ -879,4 +874,180 @@ test("creates games, plays multiplayer rounds and persists leaderboards", async 
   } finally {
     await guestContext.close();
   }
+});
+
+async function joinAs(page: Page, baseURL: string | undefined, code: string | null, name: string) {
+  await page.goto(`${baseURL}/#/m/${code}`);
+  await page.getByLabel("Tu nombre").fill(name);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+}
+
+function yourPart(page: Page) {
+  return page.getByRole("region", { name: "Tu parte", exact: true, includeHidden: true });
+}
+
+test("an equal split needs only the total, follows new members and can be closed without claims", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+  await expect(page.getByRole("heading", { name: "Partes iguales" })).toBeVisible();
+  const save = page.getByRole("button", { name: "Todo bien, crear la salida" });
+  await expect(save).toBeDisabled();
+  await page.getByLabel("Nombre de la salida").fill("Asado");
+  await page.getByLabel("Total de la boleta").fill("30000");
+  await save.click();
+  const code = await page.locator(".qr-code").textContent();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await expect(yourPart(page)).toContainText("$30.000");
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await joinAs(guest, baseURL, code, "Pablo");
+    await expect(yourPart(guest)).toContainText("$15.000");
+    await expect(yourPart(page)).toContainText("$15.000");
+    await expect(page.getByRole("button", { name: "¿Una ronda?" })).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Reclamar" })).toHaveCount(0);
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Cerrar mesa" }).click();
+    await expect(page.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+    await page.getByRole("link", { name: "Ver mis salidas" }).click();
+    await expect(page.getByText("Pagaste $16.500")).toBeVisible();
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("one table adds up several receipts into a single amount per person", async ({ page, browser, baseURL }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Anotar a mano" }).click();
+  await page.getByLabel("Nombre de la salida").fill("Pizzería");
+  await fillItem(page, "Pizza", "10000");
+  await page.getByLabel("Total impreso en la boleta").fill("10000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    await joinAs(guest, baseURL, code, "Pablo");
+    await item(guest, "Pizza").getByRole("button", { name: "Reclamar" }).click();
+    await expect(yourPart(guest)).toContainText("$10.000");
+
+    await page.getByRole("button", { name: "Agregar otra boleta" }).click();
+    await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+    await page.getByLabel("Nombre de la boleta").fill("Bebidas");
+    await page.getByLabel("Total de la boleta").fill("6000");
+    await page.getByRole("button", { name: "Agregar a la salida" }).click();
+
+    await expect(page.getByRole("region", { name: "Bebidas" })).toBeVisible();
+    await expect(page.getByText(`Mesa ${code}`)).toBeVisible();
+    await expect(yourPart(guest)).toContainText("$13.000");
+    await expect(yourPart(page)).toContainText("$3.000");
+    await expect(guest.getByRole("button", { name: "Agregar otra boleta" })).toHaveCount(0);
+    await expect(guest.getByText("Todos le transfieren a Cata.").filter({ visible: true })).toBeVisible();
+
+    // Editar una boleta no toca la otra ni sus reclamos.
+    await page.getByRole("link", { name: "Editar boleta Bebidas" }).click();
+    await page.getByLabel("Total de la boleta").fill("8000");
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(yourPart(guest)).toContainText("$14.000");
+
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Quitar boleta Bebidas" }).click();
+    await expect(page.getByRole("region", { name: "Bebidas" })).toHaveCount(0);
+    await expect(yourPart(guest)).toContainText("$10.000");
+
+    await page.getByRole("button", { name: "Agregar otra boleta" }).click();
+    await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+    await page.getByLabel("Nombre de la boleta").fill("Helados");
+    await page.getByLabel("Total de la boleta").fill("4000");
+    await page.getByRole("button", { name: "Agregar a la salida" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Cerrar mesa" }).click();
+    await expect(guest.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+    await guest.goto(`${baseURL}/#/salidas`);
+    await expect(guest.getByText("Pagaste $13.200")).toBeVisible();
+    await expect(guest.getByText("Pizzería")).toBeVisible();
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("an unfinished extra receipt stays out of the total and blocks closing until it is removed", async ({ page }) => {
+  await createBill(page);
+  await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+  await page.getByLabel("Total de la boleta").fill("5000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await page.getByRole("button", { name: "Agregar otra boleta" }).click();
+  await page.getByRole("button", { name: /Probar sin boleta/ }).click();
+  await expect(page.getByRole("heading", { name: "Revisa la boleta" })).toBeVisible();
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/revision.*/, ""); });
+
+  const pending = page.getByRole("region", { name: /sin terminar/ });
+  await expect(pending).toBeVisible();
+  await expect(yourPart(page)).toContainText("$5.000");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cerrar mesa" }).click();
+  await expect(page.getByText("Hay una boleta sin terminar. Termínala o quítala antes de cerrar.")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await pending.getByRole("button", { name: /Quitar boleta/ }).click();
+  await expect(pending).toHaveCount(0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Cerrar mesa" }).click();
+  await expect(page.getByRole("heading", { name: "La cuenta quedó cerrada." })).toBeVisible();
+});
+
+test("only the host can write receipts", async ({ page, browser, baseURL, request }) => {
+  const created = page.waitForResponse("**/rest/v1/rpc/create_bill");
+  await createBill(page);
+  const { id } = await (await created).json();
+  await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+  await page.getByLabel("Total de la boleta").fill("5000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  const code = await page.locator(".qr-code").textContent();
+
+  const guestContext = await browser.newContext();
+  try {
+    const guest = await guestContext.newPage();
+    const joined = guest.waitForRequest("**/rest/v1/rpc/join_bill");
+    await joinAs(guest, baseURL, code, "Pablo");
+    const { authorization, apikey } = await (await joined).allHeaders();
+    const headers = { authorization, apikey };
+    const rest = (await joined).url().replace("/rpc/join_bill", "");
+    const [receipt] = await (await request.get(`${rest}/receipts?bill_id=eq.${id}`, { headers })).json();
+    expect(receipt.total).toBe(5000);
+
+    for (const [rpc, data] of [
+      ["replace_receipt", { p_bill_id: id, p_items: [], p_receipt: { status: "open", discount_total: 0, total: 1 } }],
+      ["delete_receipt", { p_receipt_id: receipt.id }],
+    ] as const) {
+      const res = await request.post(`${rest}/rpc/${rpc}`, { headers, data });
+      expect(await res.json()).toMatchObject({ message: "not host" });
+    }
+    const patched = await request.patch(`${rest}/receipts?id=eq.${receipt.id}`, { headers, data: { total: 1 } });
+    expect(patched.ok()).toBe(false);
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("the outings loader spins the logo and then opens to both sides", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Ver mis salidas" })).toBeVisible();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/rest/v1/bill_members?*", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  await page.getByRole("link", { name: "Ver mis salidas" }).click();
+  const loader = page.locator(".logo-loader");
+  await expect(loader).toHaveClass(/spin/);
+  await expect(page.getByRole("status")).toHaveText("Cargando tus salidas…");
+  release.resolve();
+  await expect(loader).toHaveClass(/open/);
+  await expect(loader).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
 });

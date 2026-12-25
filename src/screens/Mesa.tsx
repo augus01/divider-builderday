@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { supabase } from "../lib/supabase";
+import { supabase, type Receipt } from "../lib/supabase";
 import { money } from "../lib/format";
-import { closingAmounts, computeSplit, itemShares, type Claim } from "../lib/split";
+import { closingAmounts, computeSplit, equalShares, itemShares, type Claim, type Split } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
-import { ModalSheet } from "../components/ModalSheet";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
 import { loadRoundResults, useRound, useFollowHost } from "../lib/useRound";
 import { applyRoundSurcharge, computeRoundSurcharge, latestCompletedRound } from "../lib/games";
@@ -20,14 +19,13 @@ function names(list: string[]) {
   if (list.length <= 1) return list[0] ?? "";
   return `${list.slice(0, -1).join(", ")} y ${list[list.length - 1]}`;
 }
-function describe(lines: { name: string; fraction: number }[]) {
+function describe(lines: Split["lines"][string]) {
   if (!lines.length) return "Toca lo que comiste para sumarlo a tu parte";
-  return names(lines.map((l) => (l.fraction === 1 ? l.name : l.fraction === .5 ? `la mitad del ${l.name}` : `parte del ${l.name}`)));
+  return names(lines.map((l) => (l.equal ? `partes iguales de ${l.name}` : l.fraction === 1 ? l.name : l.fraction === .5 ? `la mitad del ${l.name}` : `parte del ${l.name}`)));
 }
 
 export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const { data, error, setData, reload } = useTable(billId);
-  const [qrTrigger, setQrTrigger] = useState<HTMLButtonElement | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [claimPending, setClaimPending] = useState(false);
@@ -36,21 +34,25 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const [expandedShares, setExpandedShares] = useState<Set<string>>(new Set());
 
   const split = useMemo(
-    () => (data ? computeSplit(data.items, data.claims, data.members, data.bill.total) : null),
+    () => (data ? computeSplit(data.items, data.claims, data.members, data.receipts) : null),
     [data],
   );
 
   if (error) return <main className="app"><header className="topbar"><Brand /></header><div className="error">{error}</div></main>;
   if (!data || !split) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Abriendo la mesa…</div></main>;
 
-  const { bill, members, items, claims } = data;
+  const { bill, members, receipts, items, claims } = data;
   const me = members.find((m) => m.user_id === uid);
   const cur = bill.currency;
   const nameOf = (u: string) => (u === uid ? "Tú" : members.find((m) => m.user_id === u)?.name ?? "Alguien");
   const myPart = split.owed[uid] ?? 0;
   const pct = split.tableTotal ? Math.min(100, (split.assigned / split.tableTotal) * 100) : 0;
   const missingItems = split.itemCount - split.ownedCount;
-  const done = split.itemCount > 0 && missingItems === 0;
+  const { done } = split;
+  const ready = receipts.filter((r) => r.status === "open");
+  const unfinished = ready.length ? receipts.filter((r) => r.status !== "open") : [];
+  const hasItems = split.itemCount > 0;
+  const receiptName = (r: Receipt) => r.merchant?.trim() || `Boleta ${receipts.indexOf(r) + 1}`;
   const tip = Math.round((myPart * bill.tip_pct) / 100);
   const closed = bill.status === "closed";
   const isHost = bill.host_id === uid;
@@ -87,6 +89,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       "bill not open": "La mesa ya estaba cerrada.",
       "members mismatch": "Alguien entró recién a la mesa. Revisa y vuelve a cerrar.",
       "unclaimed items": "Faltan ítems por reclamar. Revisa la mesa y vuelve a cerrar.",
+      "receipt in review": "Hay una boleta sin terminar. Termínala o quítala antes de cerrar.",
       "claims changed": "Los reclamos cambiaron. Revisa la mesa y vuelve a cerrar.",
       "sum below total": "Los montos no alcanzan al total de la boleta.",
     };
@@ -138,10 +141,19 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     setClaimPending(false);
   }
 
-  const itemRows = items.filter((i) => i.kind === "item");
-  const list = (
+  async function removeReceipt(receipt: Receipt) {
+    if (closed || busy) return;
+    if (!confirm(`¿Quitar "${receiptName(receipt)}"? También se borran sus ítems y reclamos.`)) return;
+    setClaimPending(true); setActionError(null);
+    const { error } = await supabase.rpc("delete_receipt", { p_receipt_id: receipt.id });
+    if (error) setActionError(`No pudimos quitar la boleta: ${error.message}`);
+    await reload();
+    setClaimPending(false);
+  }
+
+  const itemList = (receipt: Receipt) => (
     <div className="list">
-      {itemRows.map((it) => {
+      {items.filter((i) => i.kind === "item" && i.receipt_id === receipt.id).map((it) => {
         const parts = split.byItem[it.id] ?? [];
         const owners = parts.map((part) => part.userId);
         const mine = owners.includes(uid);
@@ -240,6 +252,44 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     </div>
   );
 
+  const receiptSection = (r: Receipt) => {
+    const mine = equalShares(r.total ?? 0, members).find((part) => part.userId === uid)?.amount ?? 0;
+    return (
+      <section key={r.id} className="receipt" aria-label={receiptName(r)}>
+        {(ready.length > 1 || unfinished.length > 0 || (isHost && !closed)) && (
+          <div className="receipt-head">
+            <div>
+              <h3>{receiptName(r)}</h3>
+              <p className="muted num" style={{ marginTop: 2, fontSize: 13 }}>
+                {r.split_mode === "equal" ? "Partes iguales" : "Por ítem"} · {money(r.total ?? 0, cur)}
+              </p>
+            </div>
+            {isHost && !closed && (
+              <div className="receipt-actions">
+                <a href={`#/b/${billId}/revision/${r.id}`} className="btn btn-ghost btn-sm" aria-label={`Editar boleta ${receiptName(r)}`}>Editar</a>
+                {ready.length > 1 && (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`Quitar boleta ${receiptName(r)}`}
+                    onClick={() => removeReceipt(r)}>Quitar</button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {r.split_mode === "equal" ? (
+          <div className="list">
+            <div className="list-row">
+              <div>
+                <p className="name">Entre {members.length} {members.length === 1 ? "persona" : "personas"}</p>
+                <p className="sub">{closed ? "Se dividió parejo." : "Si entra alguien más, se vuelve a dividir."}</p>
+              </div>
+              <span className="pill pill-menta num">Tú {money(mine, cur)}</span>
+            </div>
+          </div>
+        ) : itemList(r)}
+      </section>
+    );
+  };
+
   const falta = (
     <div className={`falta${done ? " ok" : ""}`}>
       <div className="row">
@@ -282,6 +332,11 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </div>
       <div className="bar" style={{ marginTop: 16 }}><div style={{ width: `${pct}%` }} /></div>
       <p className="num" style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)} asignados</p>
+      {ready.length > 1 && (
+        <p style={{ marginTop: 6, fontSize: 13, color: "var(--on-panel-muted)" }}>
+          Un solo monto por persona, sumando {ready.length} boletas. {isHost ? "Todos te transfieren a ti." : `Todos le transfieren a ${nameOf(bill.host_id)}.`}
+        </p>
+      )}
     </section>
   );
 
@@ -299,10 +354,11 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </header>
 
       <div className="mesa-title">
-        <h1>{closed ? "La cuenta quedó cerrada." : "Todos reclaman, la cuenta se arma."}</h1>
+        <h1>{closed ? "La cuenta quedó cerrada." : done && !hasItems ? "La cuenta va pareja." : "Todos reclaman, la cuenta se arma."}</h1>
         <p className="lede" style={{ marginTop: 12 }}>
           {closed
             ? "Esto es lo que pagó cada uno, con propina. Queda guardado en Mis salidas."
+            : done && !hasItems ? "Cada uno paga lo mismo. Pueden ir directo a los juegos."
             : "La mesa ve los mismos montos en tiempo real. Cuando no quede nada sin dueño, se abre la ronda de juegos."}
         </p>
       </div>
@@ -328,26 +384,47 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
             </p>
             <div className="bar" style={{ marginTop: 18 }}><div style={{ width: `${pct}%` }} /></div>
             <div className="topbar" style={{ marginTop: 10, minHeight: 0 }}>
-              <span style={{ fontSize: 13 }}>{split.ownedCount} de {split.itemCount} ítems con dueño</span>
+              <span style={{ fontSize: 13 }}>{done && !hasItems ? "En partes iguales" : `${split.ownedCount} de ${split.itemCount} ítems con dueño`}</span>
               <span className="mono" style={{ fontSize: 12, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)}</span>
             </div>
           </section>
 
           <div className="falta-mobile">{falta}</div>
           {!closed && done && (
-            <button type="button" className="btn btn-ghost btn-md btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>
+            <button type="button" className="btn btn-ghost btn-md btn-block mesa-qr-btn" onClick={() => go(`/b/${billId}/qr/mesa`)}>
               Mostrar QR para invitar
             </button>
           )}
 
           <div>
             <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
-            {!closed && members.length > 1 && (
+            {!closed && hasItems && members.length > 1 && (
               <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
                 {isHost ? "Reclama lo tuyo o usa Dividir para elegir con quién lo compartes." : "Reclama lo tuyo. Solo el anfitrión puede usar Dividir."}
               </p>
             )}
-            {itemRows.length ? list : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
+            {ready.length ? ready.map(receiptSection) : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
+            {isHost && !closed && unfinished.map((r) => (
+              <section key={r.id} className="receipt" aria-label={`${receiptName(r)}, sin terminar`}>
+                <div className="receipt-head" style={{ marginBottom: 0 }}>
+                  <div>
+                    <h3>{receiptName(r)}</h3>
+                    <p style={{ marginTop: 2, fontSize: 13, color: "var(--brasa-ink)" }}>Falta revisarla para sumarla a la mesa</p>
+                  </div>
+                  <div className="receipt-actions">
+                    <a href={`#/b/${billId}/revision/${r.id}`} className="btn btn-primary btn-sm">Terminar</a>
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`Quitar boleta ${receiptName(r)}`}
+                      onClick={() => removeReceipt(r)}>Quitar</button>
+                  </div>
+                </div>
+              </section>
+            ))}
+            {isHost && !closed && ready.length > 0 && (
+              <button type="button" className="btn btn-ghost btn-md btn-block" style={{ marginTop: 16 }}
+                onClick={() => go(`/b/${billId}/boleta/${crypto.randomUUID()}`)}>
+                Agregar otra boleta
+              </button>
+            )}
           </div>
           <div className="cada-uno-mobile">{cadaUno}</div>
           {actionError && <div className="error" role="alert">{actionError}</div>}
@@ -376,24 +453,11 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           </>
         ) : (
           <>
-            <button className="btn btn-primary btn-block mesa-qr-btn" aria-haspopup="dialog" onClick={(e) => setQrTrigger(e.currentTarget)}>Mostrar QR para invitar</button>
+            <button className="btn btn-primary btn-block mesa-qr-btn" onClick={() => go(`/b/${billId}/qr/mesa`)}>Mostrar QR para invitar</button>
             <button className="btn btn-ghost btn-block" onClick={() => go(minigamesPath)}>Minijuegos</button>
           </>
         )}
       </div>
-
-      {!closed && qrTrigger && (
-        <ModalSheet labelledBy="qr-title" trigger={qrTrigger} onDismiss={() => setQrTrigger(null)}>
-          <div className="sheet">
-            <p id="qr-title" className="eyebrow">Entra con tu teléfono</p>
-            <Qr value={qrUrl} label={`Código QR para entrar a la mesa ${bill.code}`} />
-            <p className="code">{bill.code}</p>
-            <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.45 }}>Escanea el QR o escribe el código. Solo pide tu nombre.</p>
-            {shareLink}
-            <button className="btn btn-ghost btn-block" data-sheet-focus onClick={() => setQrTrigger(null)}>Listo</button>
-          </div>
-        </ModalSheet>
-      )}
     </main>
   );
 }

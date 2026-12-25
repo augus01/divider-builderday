@@ -16,7 +16,7 @@ const ITEMS: [name: string, qty: number, unit: number][] = [
 const DISCOUNT: [name: string, amount: number] = ["Créditos de startup", 30_000];
 
 /** Carga la lista de ejemplo en la cuenta, como si la hubiera leído la IA. Cualquiera que entre a la mesa la puede marcar. */
-export async function loadDemoReceipt(billId: string) {
+export async function loadDemoReceipt(billId: string, receiptId?: string) {
   const subtotal = ITEMS.reduce((s, [, q, u]) => s + q * u, 0);
   const total = subtotal - DISCOUNT[1];
   const rows = [
@@ -27,6 +27,7 @@ export async function loadDemoReceipt(billId: string) {
   ];
   const { error } = await supabase.rpc("replace_receipt", {
     p_bill_id: billId,
+    p_receipt_id: receiptId ?? null,
     p_items: rows,
     p_receipt: {
       status: "review", merchant: "Suscripciones de IA", currency: "CLP",

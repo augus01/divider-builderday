@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase, type Bill, type Item } from "./supabase";
+import { supabase, type Bill, type Item, type Receipt } from "./supabase";
 import { computeSplit, type Claim, type Member } from "./split";
 
 export type Salida = {
@@ -63,18 +63,20 @@ export function useSalidas(uid: string) {
       // Mesas abiertas: calcular "Tu parte" y el avance con la misma lógica de la mesa.
       const openIds = list.filter((s) => s.status !== "closed").map((s) => s.billId);
       if (openIds.length) {
-        const [m, it, c] = await Promise.all([
+        const [m, r, it, c] = await Promise.all([
           supabase.from("bill_members").select("bill_id, user_id, name, is_host").in("bill_id", openIds),
+          supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").in("bill_id", openIds).order("created_at"),
           supabase.from("items").select("*").in("bill_id", openIds),
           supabase.from("claims").select("*").in("bill_id", openIds),
         ]);
-        if (!m.error && !it.error && !c.error) {
+        if (!m.error && !r.error && !it.error && !c.error) {
           for (const s of list) {
             if (s.status === "closed") continue;
             const members = (m.data as Member[]).filter((x) => x.bill_id === s.billId);
+            const receipts = (r.data as Receipt[]).filter((x) => x.bill_id === s.billId);
             const items = (it.data as Item[]).filter((x) => x.bill_id === s.billId);
             const claims = (c.data as Claim[]).filter((x) => x.bill_id === s.billId);
-            const split = computeSplit(items, claims, members, s.total);
+            const split = computeSplit(items, claims, members, receipts);
             s.live = {
               myPart: split.owed[uid] ?? 0,
               owned: split.ownedCount,

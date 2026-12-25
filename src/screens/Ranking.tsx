@@ -13,7 +13,7 @@ export default function Ranking({ billId, uid, resultsOnly = false }: { billId: 
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
   if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
-  const split = computeSplit(data.items, data.claims, data.members, data.bill.total);
+  const split = computeSplit(data.items, data.claims, data.members, data.receipts);
   return (
     <View
       billId={billId}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { supabase, type Bill, type Item } from "../lib/supabase";
+import { supabase, type Bill, type Item, type Receipt } from "../lib/supabase";
 import { money } from "../lib/format";
 import { canSaveReview, isMissingReviewAmount } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
@@ -24,8 +24,11 @@ const CHECK = <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24"
 
 const AMOUNT_WARNING = <><span className="dot" style={{ width: 8, height: 8, background: "var(--brasa)" }} />Falta el monto</>;
 
-/** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida. */
-export default function Review({ billId }: { billId: string }) {
+/** Paso 2 de 3: revisar lo que leímos (o anotar a mano) y crear la salida o sumarle otra boleta. */
+export default function Review({ billId, receiptId, equal: startEqual }: { billId: string; receiptId?: string; equal: boolean }) {
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [extra, setExtra] = useState(false);
+  const [equal, setEqual] = useState(startEqual);
   const [bill, setBill] = useState<Bill | null>(null);
   const [title, setTitle] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
@@ -38,21 +41,27 @@ export default function Review({ billId }: { billId: string }) {
 
   useEffect(() => {
     (async () => {
-      const [b, it] = await Promise.all([
+      const [b, rec, it] = await Promise.all([
         supabase.from("bills").select("*").eq("id", billId).single(),
+        supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").eq("bill_id", billId).order("created_at"),
         supabase.from("items").select("*").eq("bill_id", billId).order("position"),
       ]);
-      const err = b.error ?? it.error;
+      const err = b.error ?? rec.error ?? it.error;
       if (err) { setError(err.message); setLoading(false); return; }
       setBill(b.data as Bill);
-      setTitle(niceName(b.data.merchant));
-      setTotalText(b.data.total != null ? String(b.data.total) : "");
-      const list = it.data as Item[];
+      const receipts = rec.data as Receipt[];
+      const current = (receiptId ? receipts.find((r) => r.id === receiptId) : receipts[0]) ?? null;
+      setReceipt(current);
+      setExtra(receipts.length > 0 && current !== receipts[0]);
+      if (current?.split_mode === "equal") setEqual(true);
+      setTitle(niceName(current?.merchant ?? null));
+      setTotalText(current?.total != null ? String(current.total) : "");
+      const list = (it.data as Item[]).filter((i) => i.receipt_id === current?.id);
       if (list.length) setRows(list.map(toRow));
       else { const k = newKey(); setRows([{ key: k, kind: "item", name: "", qty: 1, amount: "" }]); setEditing(k); }
       setLoading(false);
     })();
-  }, [billId]);
+  }, [billId, receiptId]);
 
   const currency = bill?.currency ?? "CLP";
   const { itemsSum, discountSum, computed } = useMemo(() => {
@@ -65,10 +74,10 @@ export default function Review({ billId }: { billId: string }) {
   }, [rows]);
   const total = parseAmount(totalText);
   const diff = total == null ? null : total - computed;
-  const totalError = computed < 0 ? "El descuento no puede superar la suma de los ítems."
+  const totalError = !equal && computed < 0 ? "El descuento no puede superar la suma de los ítems."
     : total != null && total < 0 ? "El total impreso no puede ser negativo." : null;
   const matches = !totalError && diff === 0 && itemsSum > 0;
-  const ok = !totalError && canSaveReview(rows, diff);
+  const ok = !totalError && (equal ? total != null && total > 0 : canSaveReview(rows, diff));
   const itemCount = rows.filter((r) => r.kind === "item").length;
 
   const update = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -86,6 +95,7 @@ export default function Review({ billId }: { billId: string }) {
       const clean = rows.filter((r) => parseAmount(r.amount));
       const { error } = await supabase.rpc("replace_receipt", {
         p_bill_id: billId,
+        p_receipt_id: receipt?.id ?? receiptId ?? null,
         p_items: clean.map((r, i) => {
           const v = Math.abs(parseAmount(r.amount)!);
           return {
@@ -97,7 +107,11 @@ export default function Review({ billId }: { billId: string }) {
             line_total: r.kind === "item" ? v : -v,
           };
         }),
-        p_receipt: { total, discount_total: -discountSum, subtotal: itemsSum, status: "open", merchant: title.trim() || bill.merchant },
+        p_receipt: {
+          total, status: "open", merchant: title.trim() || receipt?.merchant || null,
+          split_mode: equal ? "equal" : "items",
+          ...(equal ? { discount_total: 0, subtotal: total } : { discount_total: -discountSum, subtotal: itemsSum }),
+        },
         p_confirmed_item_ids: confirmedIds,
       });
       if (error?.code === "PT409" && error.message === "receipt claims require confirmation") {
@@ -107,7 +121,7 @@ export default function Review({ billId }: { billId: string }) {
         return;
       }
       if (error) throw new Error(error.message);
-      go(`/b/${billId}/qr`);
+      go(receiptId ? `/b/${billId}` : `/b/${billId}/qr`);
     } catch (e) {
       setWarning(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -117,20 +131,23 @@ export default function Review({ billId }: { billId: string }) {
 
   if (loading) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando boleta…</div></main>;
 
-  const read = bill?.parse_ok != null;
+  const read = receipt?.parse_ok != null;
+  const fromMesa = receiptId !== undefined && receipt?.status === "open";
   return (
     <main className="app" style={{ paddingTop: 16 }}>
       <header className="step-top">
-        <a href={`#/b/${billId}/boleta`} className="icon-44" aria-label="Volver a la foto">{BACK}</a>
-        <p className="eyebrow">Paso 2 de 3</p>
+        <a href={fromMesa ? `#/b/${billId}` : `#/b/${billId}/boleta${receiptId ? `/${receiptId}` : ""}`} className="icon-44" aria-label={fromMesa ? "Volver a la mesa" : "Volver a la foto"}>{BACK}</a>
+        <p className="eyebrow">{extra ? "Otra boleta" : "Paso 2 de 3"}</p>
       </header>
 
       <div>
-        <h1 style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.035em" }}>{read ? "Revisa la boleta" : "Anota los gastos"}</h1>
+        <h1 style={{ fontSize: 30, lineHeight: 1.05, letterSpacing: "-.035em" }}>{equal ? "Partes iguales" : read ? "Revisa la boleta" : "Anota los gastos"}</h1>
         <div className="row" style={{ marginTop: 14, gap: 12 }}>
           <div className="mini-receipt" aria-hidden="true"><span /><span style={{ width: "70%" }} /><span /><span style={{ width: "80%" }} /><span /></div>
           <p className="ink-2" style={{ fontSize: 14, lineHeight: 1.4 }}>
-            {read
+            {equal
+              ? "Anota el total y se divide parejo entre todos los que entren a la mesa. Nadie tiene que marcar ítems."
+              : read
               ? `Leímos ${itemCount} ${itemCount === 1 ? "ítem" : "ítems"}. Toca uno para corregir el nombre, la cantidad o el precio.`
               : "Agrega cada gasto con su monto y el total que pagaron."}
           </p>
@@ -138,11 +155,24 @@ export default function Review({ billId }: { billId: string }) {
       </div>
 
       <label className="field-label">
-        <span className="eyebrow">Nombre de la salida</span>
+        <span className="eyebrow">{extra ? "Nombre de la boleta" : "Nombre de la salida"}</span>
         <input className="field" style={{ height: 48, borderRadius: 12 }} value={title} maxLength={60}
-          placeholder="Ej: Comida en El Muelle" onChange={(e) => setTitle(e.target.value)} />
+          placeholder={extra ? "Ej: Bebidas" : "Ej: Comida en El Muelle"} onChange={(e) => setTitle(e.target.value)} />
       </label>
 
+      <div className="tabs" role="group" aria-label="Cómo se divide">
+        <button type="button" className={`tab${equal ? "" : " on"}`} aria-pressed={!equal} onClick={() => setEqual(false)}>Por ítem</button>
+        <button type="button" className={`tab${equal ? " on" : ""}`} aria-pressed={equal} onClick={() => setEqual(true)}>Partes iguales</button>
+      </div>
+
+      {equal ? (
+        <label className="field-label">
+          <span className="eyebrow">Total de la boleta</span>
+          <input className="field mono" style={{ height: 64, fontSize: 28 }} inputMode="numeric" value={totalText} placeholder="0"
+            onChange={(e) => setTotalText(e.target.value)} />
+          {totalError && <span role="status" style={{ fontSize: 14, color: "var(--brasa-ink)" }}>{totalError}</span>}
+        </label>
+      ) : <>
       <div>
         <div className="topbar" style={{ minHeight: 0, marginBottom: 8 }}>
           <p className="eyebrow">{read ? "Lo que leímos" : "Gastos"}</p>
@@ -213,11 +243,13 @@ export default function Review({ billId }: { billId: string }) {
         </p>
       </div>
 
+      </>}
+
       {error && <div className="error">{error}</div>}
 
       <div className="sticky-cta">
         <button className="btn btn-primary btn-block" onClick={(e) => void save(e.currentTarget)} disabled={!bill || !ok || saving}>
-          {saving && <span className="spinner" />} Todo bien, crear la salida
+          {saving && <span className="spinner" />} {fromMesa ? "Guardar cambios" : extra ? "Agregar a la salida" : "Todo bien, crear la salida"}
         </button>
       </div>
 

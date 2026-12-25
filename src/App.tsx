@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { ensureSession } from "./lib/supabase";
 import { Brand } from "./components/Logo";
+import { LogoLoader } from "./components/LogoLoader";
 import Home from "./screens/Home";
 
 const Join = lazy(() => import("./screens/Join"));
@@ -13,24 +14,24 @@ const Ranking = lazy(() => import("./screens/Ranking"));
 const Invitar = lazy(() => import("./screens/Invitar"));
 const Salidas = lazy(() => import("./screens/Salidas"));
 
-type BillView = "upload" | "review" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
+type BillView = "upload" | "review" | "equal" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
 type Route =
   | { name: "landing" }
   | { name: "salidas" }
   | { name: "join"; code?: string }
-  | { name: BillView; billId: string };
+  | { name: BillView; billId: string; arg?: string };
 
 const VIEWS: Record<string, BillView> = {
-  boleta: "upload", revision: "review", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
+  boleta: "upload", revision: "review", pareja: "equal", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
   minijuegos: "minijuegos",
 };
 
 function parseHash(): Route {
-  const [, a, b, view] = location.hash.replace(/^#/, "").split("/");
+  const [, a, b, view, arg] = location.hash.replace(/^#/, "").split("/");
   if (a === "unirse") return { name: "join" };
   if (a === "salidas") return { name: "salidas" };
   if (a === "m" && b) return { name: "join", code: b };
-  if (a === "b" && b) return { name: VIEWS[view ?? ""] ?? "table", billId: b };
+  if (a === "b" && b) return { name: VIEWS[view ?? ""] ?? "table", billId: b, arg };
   return { name: "landing" };
 }
 
@@ -71,10 +72,11 @@ export default function App() {
       </main>
     );
   }
-  if (!uid) return <LoadingScreen message="Preparando la mesa…" />;
+  const salidas = route.name === "salidas";
+  if (!uid) return salidas ? <LogoLoader label="Cargando tus salidas…" /> : <LoadingScreen message="Preparando la mesa…" />;
 
   return (
-    <Suspense fallback={<LoadingScreen message="Cargando pantalla…" />}>
+    <Suspense fallback={salidas ? <LogoLoader label="Cargando tus salidas…" /> : <LoadingScreen message="Cargando pantalla…" />}>
       {renderScreen(route, uid)}
     </Suspense>
   );
@@ -84,9 +86,10 @@ function renderScreen(route: Exclude<Route, { name: "landing" }>, uid: string) {
   switch (route.name) {
     case "salidas": return <Salidas uid={uid} />;
     case "join": return <Join code={route.code} />;
-    case "upload": return <Upload billId={route.billId} uid={uid} />;
-    case "review": return <Review billId={route.billId} />;
-    case "invite": return <Invitar billId={route.billId} uid={uid} />;
+    case "upload": return <Upload key={route.arg} billId={route.billId} uid={uid} receiptId={route.arg} />;
+    case "review":
+    case "equal": return <Review key={route.arg} billId={route.billId} receiptId={route.arg} equal={route.name === "equal"} />;
+    case "invite": return <Invitar billId={route.billId} uid={uid} fromMesa={route.arg === "mesa"} />;
     case "table": return <Mesa billId={route.billId} uid={uid} />;
     case "ronda": return <Ronda billId={route.billId} uid={uid} />;
     case "reflejos": return <Reflejos billId={route.billId} uid={uid} />;

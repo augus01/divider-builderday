@@ -1,7 +1,7 @@
 import { useId } from "react";
 
-const LEFT = "M281 105.5A110.5 110.5 0 0 0 281 326.5Z";
-const RIGHT = "M302 138.5A110.5 110.5 0 0 1 302 359.5Z";
+export const LEFT = "M281 105.5A110.5 110.5 0 0 0 281 326.5Z";
+export const RIGHT = "M302 138.5A110.5 110.5 0 0 1 302 359.5Z";
 
 /** Marca: dos mitades de un disco. Monocromo (usa currentColor). */
 export function Mark({ size = 22 }: { size?: number }) {
