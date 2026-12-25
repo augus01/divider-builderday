@@ -63,4 +63,6 @@ export type Receipt = {
   merchant: string | null;
   total: number | null;
   parse_ok: boolean | null;
+  /** Miembro que la pagó; sin valor, el anfitrión. */
+  paid_by?: string | null;
 };

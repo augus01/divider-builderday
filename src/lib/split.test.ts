@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSplit, closingAmounts, type Member } from "./split";
+import { computeSplit, closingAmounts, settleUp, type Member } from "./split";
 import type { Item, Receipt } from "./supabase";
 
 const m = (u: string): Member => ({ bill_id: "b", user_id: u, name: u, is_host: u === "a" });
@@ -122,5 +122,36 @@ describe("varias boletas y partes iguales", () => {
   it("no da por lista una mesa sin nada que cobrar o con ítems sin dueño", () => {
     expect(computeSplit([], [], members, []).done).toBe(false);
     expect(computeSplit([it_("x", 1000)], [], members, [receipt(1000)]).done).toBe(false);
+  });
+});
+
+describe("settleUp", () => {
+  const paid = (id: string, total: number, paid_by?: string | null) => receipt(total, { id, paid_by });
+  const after = (amounts: Record<string, number>, receipts: Receipt[]) => settleUp(amounts, receipts, "a");
+
+  it("sin pagador registrado, todos le transfieren al anfitrión", () => {
+    expect(after({ a: 100, b: 300, c: 200 }, [paid("1", 600), paid("2", 0, null)])).toEqual([
+      { from: "b", to: "a", amount: 300 },
+      { from: "c", to: "a", amount: 200 },
+    ]);
+  });
+
+  it("descuenta lo que cada pagador ya puso, con su propina", () => {
+    expect(after({ a: 3300, b: 14300 }, [paid("1", 10000), paid("2", 6000, "b")])).toEqual([
+      { from: "b", to: "a", amount: 7700 },
+    ]);
+  });
+
+  it("cuadra con varios pagadores y montos que no dividen exacto", () => {
+    const amounts = { a: 34, b: 33, c: 33, d: 1 };
+    const transfers = after(amounts, [paid("1", 1, "a"), paid("2", 1, "b"), paid("3", 1, "c")]);
+    const spent: Record<string, number> = { a: 34, b: 34, c: 33, d: 0 };
+    for (const { from, to, amount } of transfers) { spent[from] += amount; spent[to] -= amount; }
+    expect(spent).toEqual(amounts);
+  });
+
+  it("no pide transferencias si nadie debe", () => {
+    expect(after({ a: 50, b: 50 }, [paid("1", 5, "a"), paid("2", 5, "b")])).toEqual([]);
+    expect(after({ a: 0 }, [paid("1", 0)])).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase, type Receipt } from "../lib/supabase";
 import { money } from "../lib/format";
-import { closingAmounts, computeSplit, equalShares, itemShares, type Claim, type Split } from "../lib/split";
+import { closingAmounts, computeSplit, equalShares, itemShares, settleUp, type Claim, type Split } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
@@ -25,7 +25,7 @@ function describe(lines: Split["lines"][string]) {
   return names(lines.map((l) => (l.equal ? `partes iguales de ${l.name}` : l.fraction === 1 ? l.name : l.fraction === .5 ? `la mitad del ${l.name}` : `parte del ${l.name}`)));
 }
 
-export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
+export default function Mesa({ billId, uid, receiptId }: { billId: string; uid: string; receiptId?: string }) {
   const { data, error, setData, reload } = useTable(billId);
   const [actionError, setActionError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
@@ -56,6 +56,9 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
   const unfinished = ready.length ? receipts.filter((r) => r.status !== "open") : [];
   const hasItems = split.itemCount > 0;
   const receiptName = (r: Receipt) => r.merchant?.trim() || `Boleta ${receipts.indexOf(r) + 1}`;
+  const payerOf = (r: Receipt) => r.paid_by ?? bill.host_id;
+  const payers = new Set(ready.map(payerOf));
+  const detail = ready.length > 1 ? ready.find((r) => r.id === receiptId) : undefined;
   const tip = Math.round((myPart * bill.tip_pct) / 100);
   const closed = bill.status === "closed";
   const isHost = bill.host_id === uid;
@@ -150,6 +153,16 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     setClaimPending(true); setActionError(null);
     const { error } = await supabase.rpc("delete_receipt", { p_receipt_id: receipt.id });
     if (error) setActionError(`No pudimos quitar la boleta: ${error.message}`);
+    else if (detail) go(`/b/${billId}`);
+    await reload();
+    setClaimPending(false);
+  }
+
+  async function setPayer(receipt: Receipt, userId: string) {
+    if (closed || busy) return;
+    setClaimPending(true); setActionError(null);
+    const { error } = await supabase.rpc("set_receipt_payer", { p_receipt_id: receipt.id, p_user_id: userId });
+    if (error) setActionError(`No pudimos guardar quién pagó: ${error.message}`);
     await reload();
     setClaimPending(false);
   }
@@ -255,29 +268,59 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     </div>
   );
 
+  const payerLine = (r: Receipt) => {
+    const payer = payerOf(r);
+    if (!isHost || closed || members.length < 2) return <p className="receipt-payer">Pagó <strong>{nameOf(payer)}</strong></p>;
+    return (
+      <label className="receipt-payer">Pagó
+        <select value={payer} disabled={busy} aria-label={`Quién pagó ${receiptName(r)}`} onChange={(e) => setPayer(r, e.target.value)}>
+          {members.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m.user_id)}</option>)}
+        </select>
+      </label>
+    );
+  };
+  const receiptSummary = (r: Receipt) => `${r.split_mode === "equal" ? "Partes iguales" : "Por ítem"} · ${money(r.total ?? 0, cur)}`;
+
+  const receiptRow = (r: Receipt) => {
+    const unowned = r.split_mode === "equal" ? 0
+      : items.filter((i) => i.kind === "item" && i.receipt_id === r.id && !split.byItem[i.id]).length;
+    return (
+      <section key={r.id} className="receipt-card" aria-label={receiptName(r)}>
+        <a href={`#/b/${billId}/detalle/${r.id}`} aria-label={`Ver boleta ${receiptName(r)}`}>
+          <span>
+            <span className="name">{receiptName(r)}</span>
+            <span className="sub num">
+              {receiptSummary(r)}
+              {unowned > 0 && <> · <span style={{ color: "var(--brasa-ink)" }}>{unowned} sin dueño</span></>}
+            </span>
+          </span>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+        </a>
+        {payerLine(r)}
+      </section>
+    );
+  };
+
   const receiptSection = (r: Receipt) => {
     const mine = equalShares(r.total ?? 0, members).find((part) => part.userId === uid)?.amount ?? 0;
     return (
       <section key={r.id} className="receipt" aria-label={receiptName(r)}>
-        {(ready.length > 1 || unfinished.length > 0 || (isHost && !closed)) && (
-          <div className="receipt-head">
-            <div>
-              <h3>{receiptName(r)}</h3>
-              <p className="muted num" style={{ marginTop: 2, fontSize: 13 }}>
-                {r.split_mode === "equal" ? "Partes iguales" : "Por ítem"} · {money(r.total ?? 0, cur)}
-              </p>
-            </div>
-            {isHost && !closed && (
-              <div className="receipt-actions">
-                <a href={`#/b/${billId}/revision/${r.id}`} className="btn btn-ghost btn-sm" aria-label={`Editar boleta ${receiptName(r)}`}>Editar</a>
-                {ready.length > 1 && (
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`Quitar boleta ${receiptName(r)}`}
-                    onClick={() => removeReceipt(r)}>Quitar</button>
-                )}
-              </div>
-            )}
+        <div className="receipt-head">
+          <div>
+            <h3>{receiptName(r)}</h3>
+            <p className="muted num" style={{ marginTop: 2, fontSize: 13 }}>{receiptSummary(r)}</p>
+            {payerLine(r)}
           </div>
-        )}
+          {isHost && !closed && (
+            <div className="receipt-actions">
+              <a href={`#/b/${billId}/revision/${r.id}`} className="btn btn-ghost btn-sm" aria-label={`Editar boleta ${receiptName(r)}`}>Editar</a>
+              {ready.length > 1 && (
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`Quitar boleta ${receiptName(r)}`}
+                  onClick={() => removeReceipt(r)}>Quitar</button>
+              )}
+            </div>
+          )}
+        </div>
         {r.split_mode === "equal" ? (
           <div className="list">
             <div className="list-row">
@@ -308,6 +351,34 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
     </div>
   );
 
+  const transfers = payers.size > 1 && (closed || done)
+    ? settleUp(closed ? Object.fromEntries(members.map((m) => [m.user_id, paidOf(m.user_id)])) : closingAmounts(split, members, bill.tip_pct), ready, bill.host_id)
+    : [];
+  const [onlyPayer] = payers;
+  const settlement = members.length > 1 && payers.size > 1 ? (
+    <div role="group" aria-label="Transferencias" style={{ marginTop: 16 }}>
+      <p className="eyebrow">Transferencias{transfers.length > 0 && bill.tip_pct > 0 ? ` · con propina ${bill.tip_pct}%` : ""}</p>
+      {transfers.map(({ from, to, amount }) => (
+        <div key={`${from}-${to}`} className="debe-row">
+          <span style={{ flex: 1, minWidth: 0, fontSize: 15 }}>
+            {from === uid ? `Le transfieres a ${nameOf(to)}` : to === uid ? `${nameOf(from)} te transfiere` : `${nameOf(from)} le transfiere a ${nameOf(to)}`}
+          </span>
+          <span className="num" style={{ fontSize: 16, fontWeight: 500 }}>{money(amount, cur)}</span>
+        </div>
+      ))}
+      {!transfers.length && (
+        <p style={{ marginTop: 6, fontSize: 13, color: "var(--on-panel-muted)" }}>
+          {closed || done ? "Nadie le debe a nadie." : "Cuando todo tenga dueño verás quién le transfiere a quién."}
+        </p>
+      )}
+    </div>
+  ) : (ready.length > 1 || (ready.length === 1 && onlyPayer !== bill.host_id)) && (
+    <p style={{ marginTop: 6, fontSize: 13, color: "var(--on-panel-muted)" }}>
+      {ready.length > 1 && `Un solo monto por persona, sumando ${ready.length} boletas. `}
+      {onlyPayer === uid ? "Todos te transfieren a ti." : `Todos le transfieren a ${nameOf(onlyPayer)}.`}
+    </p>
+  );
+
   const cadaUno = (
     <section className="panel" style={{ padding: 24 }} aria-label={closed ? "Cada uno pagó" : "Cada uno debe"}>
       <p className="eyebrow">{closed ? "Cada uno pagó" : "Cada uno debe"}</p>
@@ -335,11 +406,7 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
       </div>
       <div className="bar" style={{ marginTop: 16 }}><div style={{ width: `${pct}%` }} /></div>
       <p className="num" style={{ marginTop: 10, fontSize: 13, color: "var(--on-panel-muted)" }}>{money(split.assigned, cur)} de {money(split.tableTotal, cur)} asignados</p>
-      {ready.length > 1 && (
-        <p style={{ marginTop: 6, fontSize: 13, color: "var(--on-panel-muted)" }}>
-          Un solo monto por persona, sumando {ready.length} boletas. {isHost ? "Todos te transfieren a ti." : `Todos le transfieren a ${nameOf(bill.host_id)}.`}
-        </p>
-      )}
+      {settlement}
     </section>
   );
 
@@ -400,14 +467,24 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
           )}
 
           <div>
-            <p className="eyebrow" style={{ marginBottom: 12 }}>Lo que pidió la mesa</p>
-            {!closed && hasItems && members.length > 1 && (
+            <div className="topbar" style={{ minHeight: 36, marginBottom: 12 }}>
+              {detail
+                ? <a href={`#/b/${billId}`} className="link-btn">← Todas las boletas</a>
+                : <p className="eyebrow">{ready.length > 1 ? `Boletas de la mesa (${ready.length})` : "Lo que pidió la mesa"}</p>}
+              {isHost && !closed && !detail && ready.length > 0 && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => go(`/b/${billId}/boleta/${crypto.randomUUID()}`)}>
+                  Agregar otra boleta
+                </button>
+              )}
+            </div>
+            {!closed && hasItems && (detail || ready.length < 2) && members.length > 1 && detail?.split_mode !== "equal" && (
               <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
                 {isHost ? "Reclama lo tuyo o usa Dividir para elegir con quién lo compartes." : "Reclama lo tuyo. Solo el anfitrión puede usar Dividir."}
               </p>
             )}
-            {ready.length ? ready.map(receiptSection) : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
-            {isHost && !closed && unfinished.map((r) => (
+            {!closed && !detail && ready.length > 1 && <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>Toca una boleta para reclamar lo tuyo.</p>}
+            {detail ? receiptSection(detail) : ready.length > 1 ? ready.map(receiptRow) : ready.length ? receiptSection(ready[0]) : <p className="lede">Todavía no hay ítems. El anfitrión está revisando la boleta.</p>}
+            {isHost && !closed && !detail && unfinished.map((r) => (
               <section key={r.id} className="receipt" aria-label={`${receiptName(r)}, sin terminar`}>
                 <div className="receipt-head" style={{ marginBottom: 0 }}>
                   <div>
@@ -422,12 +499,6 @@ export default function Mesa({ billId, uid }: { billId: string; uid: string }) {
                 </div>
               </section>
             ))}
-            {isHost && !closed && ready.length > 0 && (
-              <button type="button" className="btn btn-ghost btn-md btn-block" style={{ marginTop: 16 }}
-                onClick={() => go(`/b/${billId}/boleta/${crypto.randomUUID()}`)}>
-                Agregar otra boleta
-              </button>
-            )}
           </div>
           <div className="cada-uno-mobile">{cadaUno}</div>
           {actionError && <div className="error" role="alert">{actionError}</div>}

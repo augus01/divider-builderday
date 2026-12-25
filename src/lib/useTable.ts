@@ -23,7 +23,7 @@ function complete(data: Partial<TableData>): TableData | null {
 const queries = {
   bill: (billId: string) => supabase.from("bills").select("*").eq("id", billId).single(),
   members: (billId: string) => supabase.from("bill_members").select("*").eq("bill_id", billId).order("joined_at"),
-  receipts: (billId: string) => supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").eq("bill_id", billId).order("created_at"),
+  receipts: (billId: string) => supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok, paid_by").eq("bill_id", billId).order("created_at"),
   items: (billId: string) => supabase.from("items").select("*").eq("bill_id", billId).order("position"),
   claims: (billId: string) => supabase.from("claims").select("*").eq("bill_id", billId),
 };
