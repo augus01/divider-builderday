@@ -4,6 +4,7 @@ import { useRound, useFollowHost, markRoundSeen, GAMES, type CastigoKind, type G
 import { wasMemberAtRound } from "../lib/games";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 
 const OPTIONS: { kind: CastigoKind; t: string; d: string }[] = [
   { kind: "none", t: "Sin castigo", d: "Solo el ranking, para reírse" },
@@ -13,7 +14,7 @@ const OPTIONS: { kind: CastigoKind; t: string; d: string }[] = [
 export default function Ronda({ billId, uid }: { billId: string; uid: string }) {
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
-  if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
+  if (!data || !me) return <LogoLoader label="Cargando…" />;
   return <RondaView billId={billId} uid={uid} name={me.name} joinedAt={me.joined_at} code={data.bill.code} memberNames={data.members.map((m) => [m.user_id, m.name] as const)} isHost={data.bill.host_id === uid} />;
 }
 

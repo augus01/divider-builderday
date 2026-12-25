@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase, type Receipt } from "../lib/supabase";
 import { money } from "../lib/format";
 import { closingAmounts, computeSplit, equalShares, itemShares, settleUp, type Claim, type Split } from "../lib/split";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 import { Qr, ShareLink, joinUrl } from "../components/Qr";
-import { loadRoundResults, useRound, useFollowHost } from "../lib/useRound";
+import { loadRoundResults, prefetchRounds, useRound, useFollowHost } from "../lib/useRound";
 import { applyRoundSurcharge, computeRoundSurcharge, latestCompletedRound } from "../lib/games";
 
 /** Los invitados entran solos al juego cuando el anfitrión lo inicia. */
@@ -33,13 +34,15 @@ export default function Mesa({ billId, uid, receiptId }: { billId: string; uid: 
   const [splitError, setSplitError] = useState<string | null>(null);
   const [expandedShares, setExpandedShares] = useState<Set<string>>(new Set());
 
+  useEffect(() => { void prefetchRounds(billId); }, [billId]);
+
   const split = useMemo(
     () => (data ? computeSplit(data.items, data.claims, data.members, data.receipts) : null),
     [data],
   );
 
   if (error) return <main className="app"><header className="topbar"><Brand /></header><div className="error">{error}</div></main>;
-  if (!data || !split) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Abriendo la mesa…</div></main>;
+  if (!data || !split) return <LogoLoader label="Abriendo la mesa…" />;
 
   const { bill, members, receipts, items, claims } = data;
   const me = members.find((m) => m.user_id === uid);

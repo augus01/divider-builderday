@@ -5,6 +5,7 @@ import { computeLeaderboard } from "../lib/games";
 import type { Member } from "../lib/split";
 import { go } from "../App";
 import { Brand, Mark } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 
 type Phase = "ready" | "wait" | "go" | "early" | "done";
 const PULSO_MS = 5000;
@@ -14,7 +15,7 @@ const BEATS = 8;
 export default function Reflejos({ billId, uid }: { billId: string; uid: string }) {
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
-  if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
+  if (!data || !me) return <LogoLoader label="Cargando…" />;
   return <Game billId={billId} uid={uid} name={me.name} members={data.members} isHost={data.bill.host_id === uid} />;
 }
 
@@ -76,14 +77,7 @@ function Game({ billId, uid, name, members, isHost }: {
     }
   }, [billId, round, existing, phase]);
 
-  if (r.loading) {
-    return (
-      <main className="app">
-        <header className="topbar"><Brand /></header>
-        <div className="row muted"><span className="spinner" /> Cargando juego…</div>
-      </main>
-    );
-  }
+  if (r.loading) return <LogoLoader label="Cargando juego…" />;
 
   if (!round) {
     return (

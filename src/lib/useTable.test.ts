@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DependencyList, EffectCallback, SetStateAction } from "react";
-import { useTable } from "./useTable";
+import { clearTableCache, prefetchTable, useTable } from "./useTable";
 
 // Run effects and state updates without a DOM; all network I/O is mocked.
 function renderHook(hook: typeof useTable, billId = "a") {
@@ -136,6 +136,7 @@ const allTables = ["bills", "bill_members", "receipts", "items", "claims"];
 
 beforeEach(() => {
   vi.useFakeTimers();
+  clearTableCache();
   queries.length = 0;
   channels.length = 0;
   removeChannel.mockClear();
@@ -144,6 +145,30 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("useTable", () => {
+  it("shows the known table on the first render of the next screen and refreshes it behind", async () => {
+    const first = renderHook(useTable);
+    await tick();
+    first.render().setData((current) => current && { ...current, claims: [{ item_id: "i", user_id: "u", bill_id: "a", shares: 1 }] });
+    first.render();
+    first.unmount();
+
+    queries.length = 0;
+    const next = renderHook(useTable);
+    expect(next.initial.data?.claims).toHaveLength(1);
+    expect(tablesQueried()).toEqual(allTables);
+    await tick();
+    expect(next.render().data?.claims).toEqual([]);
+    expect(renderHook(useTable, "b").initial.data).toBeNull();
+  });
+
+  it("opens a prefetched table without loading and keeps nothing from a failed prefetch", async () => {
+    defer("items")({ data: null, error: { message: "offline" } });
+    expect(await prefetchTable("a")).toBe("offline");
+    expect(renderHook(useTable).initial.data).toBeNull();
+    expect(await prefetchTable("b")).toBeNull();
+    expect(renderHook(useTable, "b").initial.data?.bill.id).toBe("b");
+  });
+
   it("groups filtered changes into one query per affected relation and stays idle without changes", async () => {
     const view = renderHook(useTable);
     const [channel] = channels;

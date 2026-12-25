@@ -2,6 +2,7 @@ import { useState } from "react";
 import { supabase } from "../lib/supabase";
 import { storedName } from "../lib/format";
 import { go } from "../App";
+import { prefetchTable } from "../lib/useTable";
 import { Brand } from "../components/Logo";
 
 /** Entrar a una mesa con el código (o desde el QR, que trae el código en el link). */
@@ -19,6 +20,7 @@ export default function Join({ code: inviteCode }: { code?: string }) {
     setBusy(true); setError(null);
     storedName.set(n);
     const { data, error } = await supabase.rpc("join_bill", { bill_code: c, member_name: n });
+    if (!error) await prefetchTable(data as string);
     setBusy(false);
     if (error) return setError(error.message.includes("not found") ? "No encontramos una mesa abierta con ese código." : error.message);
     go(`/b/${data as string}`);

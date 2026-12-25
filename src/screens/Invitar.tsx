@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTable } from "../lib/useTable";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 import { Qr, joinUrl } from "../components/Qr";
 import { shareLink } from "../lib/shareLink";
 
@@ -15,7 +16,7 @@ export default function Invitar({ billId, uid, fromMesa }: { billId: string; uid
   const [note, setNote] = useState<string | null>(null);
 
   if (error) return <main className="app"><header className="topbar"><Brand /></header><div className="error">{error}</div></main>;
-  if (!data) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
+  if (!data) return <LogoLoader label="Cargando…" />;
 
   const { bill, members } = data;
   const url = joinUrl(bill.code);

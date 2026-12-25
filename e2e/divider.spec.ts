@@ -1118,3 +1118,39 @@ test("the outings loader spins the logo and then opens to both sides", async ({ 
   await expect(loader).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Mis salidas" })).toBeVisible();
 });
+
+test("moving between the screens of a table never shows a loading state", async ({ page }) => {
+  await createBill(page);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { loaders: string[] }).loaders = seen;
+    new MutationObserver(() => {
+      const loader = document.querySelector(".logo-loader");
+      if (loader) seen.push(`${location.hash} ${loader.textContent}`);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  // Con la red lenta, una pantalla que espera sus datos se notaría.
+  await page.route("**/rest/v1/**", async (route) => {
+    await new Promise((done) => setTimeout(done, 300));
+    await route.continue();
+  });
+  await page.waitForTimeout(1000);
+
+  await page.getByRole("link", { name: "Partes iguales, solo con el total" }).click();
+  await page.getByLabel("Total de la boleta").fill("9000");
+  await page.getByRole("button", { name: "Todo bien, crear la salida" }).click();
+  await page.getByRole("button", { name: "Ir a la cuenta" }).click();
+  await page.getByRole("link", { name: /Editar boleta/ }).click();
+  await expect(page.getByLabel("Total de la boleta")).toHaveValue("9000");
+  await page.getByLabel("Total de la boleta").fill("12000");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(yourPart(page)).toContainText("$12.000");
+  await page.getByRole("button", { name: "¿Una ronda?" }).click();
+  await expect(page.getByRole("button", { name: "Iniciar juego" })).toBeVisible();
+  await page.evaluate(() => { location.hash = location.hash.replace("ronda", "ranking"); });
+  await expect(page.getByRole("heading", { name: "Ranking" })).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await expect(yourPart(page)).toContainText("$12.000");
+  expect(await page.evaluate(() => (window as unknown as { loaders: string[] }).loaders)).toEqual([]);
+});
