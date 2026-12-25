@@ -125,3 +125,31 @@ export function closingAmounts(split: Split, members: Member[], tipPct: number):
     return [m.user_id, owed + Math.round((owed * tipPct) / 100)];
   }));
 }
+
+export type Transfer = { from: string; to: string; amount: number };
+
+/**
+ * Quién le transfiere a quién para que cada uno termine pagando su monto final.
+ * Cada pagador puso su parte del total (propina incluida) en proporción a sus boletas.
+ */
+export function settleUp(amounts: Record<string, number>, receipts: Receipt[], hostId: string): Transfer[] {
+  const total = Object.values(amounts).reduce((a, b) => a + b, 0);
+  const paid = largestRemainder(total, receipts.map((r) => r.total ?? 0));
+  const net: Record<string, number> = Object.fromEntries(Object.entries(amounts).map(([u, amount]) => [u, -amount]));
+  receipts.forEach((r, i) => {
+    const payer = r.paid_by ?? hostId;
+    net[payer] = (net[payer] ?? 0) + paid[i];
+  });
+
+  const byAmount = (a: [string, number], b: [string, number]) => b[1] - a[1] || a[0].localeCompare(b[0]);
+  const creditors = Object.entries(net).filter(([, n]) => n > 0).sort(byAmount);
+  const debtors = Object.entries(net).filter(([, n]) => n < 0).map(([u, n]): [string, number] => [u, -n]).sort(byAmount);
+  const transfers: Transfer[] = [];
+  for (let c = 0, d = 0; c < creditors.length && d < debtors.length;) {
+    const amount = Math.min(creditors[c][1], debtors[d][1]);
+    transfers.push({ from: debtors[d][0], to: creditors[c][0], amount });
+    if ((creditors[c][1] -= amount) === 0) c++;
+    if ((debtors[d][1] -= amount) === 0) d++;
+  }
+  return transfers;
+}

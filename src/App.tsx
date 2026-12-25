@@ -23,7 +23,7 @@ type Route =
 
 const VIEWS: Record<string, BillView> = {
   boleta: "upload", revision: "review", pareja: "equal", qr: "invite", ronda: "ronda", reflejos: "reflejos", ranking: "ranking",
-  minijuegos: "minijuegos",
+  minijuegos: "minijuegos", detalle: "table",
 };
 
 function parseHash(): Route {
@@ -90,7 +90,7 @@ function renderScreen(route: Exclude<Route, { name: "landing" }>, uid: string) {
     case "review":
     case "equal": return <Review key={route.arg} billId={route.billId} receiptId={route.arg} equal={route.name === "equal"} />;
     case "invite": return <Invitar billId={route.billId} uid={uid} fromMesa={route.arg === "mesa"} />;
-    case "table": return <Mesa billId={route.billId} uid={uid} />;
+    case "table": return <Mesa billId={route.billId} uid={uid} receiptId={route.arg} />;
     case "ronda": return <Ronda billId={route.billId} uid={uid} />;
     case "reflejos": return <Reflejos billId={route.billId} uid={uid} />;
     case "ranking": return <Ranking billId={route.billId} uid={uid} />;

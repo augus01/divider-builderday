@@ -44,7 +44,7 @@ export function useTable(billId: string) {
     const queries = {
       bill: () => supabase.from("bills").select("*").eq("id", billId).single(),
       members: () => supabase.from("bill_members").select("*").eq("bill_id", billId).order("joined_at"),
-      receipts: () => supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").eq("bill_id", billId).order("created_at"),
+      receipts: () => supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok, paid_by").eq("bill_id", billId).order("created_at"),
       items: () => supabase.from("items").select("*").eq("bill_id", billId).order("position"),
       claims: () => supabase.from("claims").select("*").eq("bill_id", billId),
     };
