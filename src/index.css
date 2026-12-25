@@ -474,3 +474,19 @@ button.cam-shutter { appearance: none; background: none; padding: 0; }
 .receipt-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 .receipt-head h3 { font-size: 18px; line-height: 1.2; letter-spacing: -.02em; }
 .receipt-actions { display: flex; gap: 8px; flex: none; }
+
+/* elegir cómo se divide, después de leer la boleta */
+.choice-total { text-align: center; padding: 8px 0; }
+.choice-total .amount { margin-top: 6px; font-family: var(--font-display); font-weight: 600; font-size: 52px; line-height: 1.05; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.choice-total .warn { margin-top: 8px; font-size: 14px; color: var(--brasa-ink); }
+.choice-total .link-btn { justify-content: center; margin-top: 4px; }
+.choice { appearance: none; width: 100%; min-height: 132px; padding: 20px; border: 1px solid var(--line-strong); border-radius: var(--r-xl); background: var(--canvas); display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; cursor: pointer; transition: transform .12s ease; }
+.choice:active { transform: scale(.98); }
+.choice:disabled { cursor: default; opacity: .6; }
+.choice > svg, .choice > .spinner { flex: none; }
+.choice strong, .choice .tag, .choice .desc { display: block; }
+.choice strong { font-family: var(--font-display); font-weight: 600; font-size: 26px; line-height: 1.1; letter-spacing: -.03em; }
+.choice .tag { margin-top: 6px; font-size: 15px; font-weight: 500; }
+.choice .desc { margin-top: 4px; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
+.choice-equal { background: var(--menta); border-color: var(--menta); }
+.choice-equal .desc { color: var(--ink); }

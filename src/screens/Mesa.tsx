@@ -492,7 +492,7 @@ export default function Mesa({ billId, uid, receiptId }: { billId: string; uid: 
                     <p style={{ marginTop: 2, fontSize: 13, color: "var(--brasa-ink)" }}>Falta revisarla para sumarla a la mesa</p>
                   </div>
                   <div className="receipt-actions">
-                    <a href={`#/b/${billId}/revision/${r.id}`} className="btn btn-primary btn-sm">Terminar</a>
+                    <a href={`#/b/${billId}/division/${r.id}`} className="btn btn-primary btn-sm">Terminar</a>
                     <button type="button" className="btn btn-ghost btn-sm" disabled={busy} aria-label={`Quitar boleta ${receiptName(r)}`}
                       onClick={() => removeReceipt(r)}>Quitar</button>
                   </div>

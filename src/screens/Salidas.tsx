@@ -35,7 +35,7 @@ export default function Salidas({ uid }: { uid: string }) {
       if (error) throw error;
       const id = (data as Bill).id;
       if (demo) await loadDemoReceipt(id);
-      go(`/b/${id}/${demo ? "revision" : "boleta"}`);
+      go(`/b/${id}/${demo ? "division" : "boleta"}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -86,7 +86,7 @@ export default function Salidas({ uid }: { uid: string }) {
             <p className="eyebrow" style={{ marginBottom: 12 }}>En curso</p>
             <div className="salidas-grid">
               {open.map((s) => (
-                <a key={s.billId} href={`#/b/${s.billId}${s.status === "review" ? "/revision" : ""}`} className="panel salida-live">
+                <a key={s.billId} href={`#/b/${s.billId}${s.status === "review" ? "/division" : ""}`} className="panel salida-live">
                   <div className="topbar" style={{ minHeight: 0 }}>
                     <p className="eyebrow row" style={{ gap: 8, fontWeight: 500 }}>
                       <span className="dot" style={{ width: 8, height: 8, background: "var(--menta)" }} />
