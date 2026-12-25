@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import { compressImage } from "../lib/format";
 import { go } from "../App";
 import { loadDemoReceipt } from "../lib/demo";
+import { prefetchTable } from "../lib/useTable";
 
 type Phase = "pick" | "uploading" | "reading";
 
@@ -32,6 +33,7 @@ export default function Upload({ billId, uid, receiptId }: { billId: string; uid
   const suffix = receiptId ? `/${receiptId}` : "";
   const reviewPath = `/b/${billId}/revision${suffix}`;
 
+  useEffect(() => { void prefetchTable(billId); }, [billId]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   async function read(file: Blob | undefined) {
@@ -59,6 +61,7 @@ export default function Upload({ billId, uid, receiptId }: { billId: string; uid
         const msg = ctx ? (await ctx.json().catch(() => null))?.error : null;
         throw new Error(msg ?? error.message);
       }
+      await prefetchTable(billId);
       go(reviewPath);
     } catch (e) {
       setPhase("pick");
@@ -72,6 +75,7 @@ export default function Upload({ billId, uid, receiptId }: { billId: string; uid
     setPhase("reading");
     try {
       await loadDemoReceipt(billId, receiptId);
+      await prefetchTable(billId);
       go(reviewPath);
     } catch (e) {
       setPhase("pick");

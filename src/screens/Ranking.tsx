@@ -6,13 +6,14 @@ import { computeSplit, type Member } from "../lib/split";
 import { money } from "../lib/format";
 import { go } from "../App";
 import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 
 type Tab = "round" | "table";
 
 export default function Ranking({ billId, uid, resultsOnly = false }: { billId: string; uid: string; resultsOnly?: boolean }) {
   const { data } = useTable(billId);
   const me = data?.members.find((m) => m.user_id === uid);
-  if (!data || !me) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando…</div></main>;
+  if (!data || !me) return <LogoLoader label="Cargando…" />;
   const split = computeSplit(data.items, data.claims, data.members, data.receipts);
   return (
     <View
@@ -52,14 +53,7 @@ function View({ billId, uid, isHost, resultsOnly, name, joinedAt, code, members,
     return `${discounts} El total de la mesa no cambia.`;
   };
 
-  if (r.loading) {
-    return (
-      <main className="app">
-        <header className="topbar"><Brand /><span className="pill pill-outline">Mesa {code}</span></header>
-        <div className="row muted"><span className="spinner" /> Cargando ranking…</div>
-      </main>
-    );
-  }
+  if (r.loading) return <LogoLoader label="Cargando ranking…" />;
 
   if (!r.rounds.length) {
     return (

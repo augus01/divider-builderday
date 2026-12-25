@@ -29,14 +29,24 @@ export async function loadRoundResults(billId: string) {
   };
 }
 
+type Results = { rounds: GameRound[]; scores: GameScore[] };
+/** Últimas rondas conocidas de cada mesa, para no volver a cargar al cambiar de pantalla. */
+const cache = new Map<string, Results>();
+
+/** Trae las rondas desde la mesa para que el juego y el ranking abran sin espera. */
+export async function prefetchRounds(billId: string) {
+  const { rounds, scores, error } = await loadRoundResults(billId);
+  if (!error) cache.set(billId, { rounds, scores });
+}
+
 /**
  * Estado persistente de rondas y puntajes por mesa (Postgres + Realtime),
  * más presencia ligera para el lobby de configuración antes de iniciar.
  */
 export function useRound(billId: string, uid: string, name: string) {
-  const [rounds, setRounds] = useState<GameRound[]>([]);
-  const [scores, setScores] = useState<GameScore[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rounds, setRounds] = useState<GameRound[]>(() => cache.get(billId)?.rounds ?? []);
+  const [scores, setScores] = useState<GameScore[]>(() => cache.get(billId)?.scores ?? []);
+  const [loading, setLoading] = useState(() => !cache.has(billId));
   const [error, setError] = useState<string | null>(null);
 
   const [inLobby, setInLobby] = useState(false);
@@ -54,6 +64,7 @@ export function useRound(billId: string, uid: string, name: string) {
       setLoading(false);
       return;
     }
+    cache.set(billId, { rounds, scores });
     setError(null);
     setRounds(rounds);
     setScores(scores);
@@ -132,6 +143,8 @@ export function useRound(billId: string, uid: string, name: string) {
     }
     const created = data as GameRound;
     markRoundSeen(billId, created.id);
+    const known = cache.get(billId);
+    if (known && !known.rounds.some((x) => x.id === created.id)) cache.set(billId, { ...known, rounds: [created, ...known.rounds] });
     setRounds((prev) => (prev.some((x) => x.id === created.id) ? prev : [created, ...prev]));
     return { round: created, error: null as string | null };
   }, [billId, castigo]);
@@ -145,6 +158,8 @@ export function useRound(billId: string, uid: string, name: string) {
       return { score: null as GameScore | null, error: rpcErr?.message ?? "No se pudo guardar el puntaje" };
     }
     const saved = data as GameScore;
+    const known = cache.get(billId);
+    if (known) cache.set(billId, { ...known, scores: [...known.scores.filter((s) => s.round_id !== saved.round_id || s.user_id !== saved.user_id), saved] });
     setScores((prev) => {
       const idx = prev.findIndex((s) => s.round_id === saved.round_id && s.user_id === saved.user_id);
       if (idx >= 0) {
@@ -155,7 +170,7 @@ export function useRound(billId: string, uid: string, name: string) {
       return [...prev, saved];
     });
     return { score: saved, error: null as string | null };
-  }, []);
+  }, [billId]);
 
   const myScore = useCallback(
     (roundId: string | null | undefined) => (roundId ? scores.find((s) => s.round_id === roundId && s.user_id === uid) ?? null : null),
