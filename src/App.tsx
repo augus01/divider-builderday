@@ -1,18 +1,29 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { ensureSession } from "./lib/supabase";
 import { Brand } from "./components/Logo";
 import { LogoLoader } from "./components/LogoLoader";
 import Home from "./screens/Home";
 
-const Join = lazy(() => import("./screens/Join"));
-const Upload = lazy(() => import("./screens/Upload"));
-const Review = lazy(() => import("./screens/Review"));
-const Mesa = lazy(() => import("./screens/Mesa"));
-const Ronda = lazy(() => import("./screens/Ronda"));
-const Reflejos = lazy(() => import("./screens/Reflejos"));
-const Ranking = lazy(() => import("./screens/Ranking"));
-const Invitar = lazy(() => import("./screens/Invitar"));
-const Salidas = lazy(() => import("./screens/Salidas"));
+const screens = {
+  Join: () => import("./screens/Join"),
+  Upload: () => import("./screens/Upload"),
+  Review: () => import("./screens/Review"),
+  Mesa: () => import("./screens/Mesa"),
+  Ronda: () => import("./screens/Ronda"),
+  Reflejos: () => import("./screens/Reflejos"),
+  Ranking: () => import("./screens/Ranking"),
+  Invitar: () => import("./screens/Invitar"),
+  Salidas: () => import("./screens/Salidas"),
+};
+const Join = lazy(screens.Join);
+const Upload = lazy(screens.Upload);
+const Review = lazy(screens.Review);
+const Mesa = lazy(screens.Mesa);
+const Ronda = lazy(screens.Ronda);
+const Reflejos = lazy(screens.Reflejos);
+const Ranking = lazy(screens.Ranking);
+const Invitar = lazy(screens.Invitar);
+const Salidas = lazy(screens.Salidas);
 
 type BillView = "upload" | "review" | "equal" | "invite" | "table" | "ronda" | "reflejos" | "ranking" | "minijuegos";
 type Route =
@@ -37,29 +48,25 @@ function parseHash(): Route {
 
 export const go = (path: string) => { location.hash = path; };
 
-/** Logo + nombre, enlazado al inicio. */
-export const Wordmark = () => <Brand />;
-
-function LoadingScreen({ message }: { message: string }) {
-  return (
-    <main className="app">
-      <header className="topbar"><Brand /></header>
-      <div className="row muted" role="status"><span className="spinner" aria-hidden="true" /> {message}</div>
-    </main>
-  );
-}
-
 export default function App() {
   const [route, setRoute] = useState<Route>(parseHash);
   const [uid, setUid] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const onHash = () => { setRoute(parseHash()); window.scrollTo(0, 0); };
+    // Con la transición se sigue viendo la pantalla actual hasta que la nueva está lista.
+    const onHash = () => startTransition(() => setRoute(parseHash()));
     window.addEventListener("hashchange", onHash);
     ensureSession().then(setUid).catch((e) => setAuthError(e.message));
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [route]);
+
+  const inApp = route.name !== "landing" && uid !== null;
+  useEffect(() => {
+    if (inApp) for (const load of Object.values(screens)) load().catch(() => { /* se reintenta al abrirla */ });
+  }, [inApp]);
 
   if (route.name === "landing") return <Home hasSession={uid !== null} />;
 
@@ -72,11 +79,11 @@ export default function App() {
       </main>
     );
   }
-  const salidas = route.name === "salidas";
-  if (!uid) return salidas ? <LogoLoader label="Cargando tus salidas…" /> : <LoadingScreen message="Preparando la mesa…" />;
+  const label = route.name === "salidas" ? "Cargando tus salidas…" : "Cargando pantalla…";
+  if (!uid) return <LogoLoader label={label} />;
 
   return (
-    <Suspense fallback={salidas ? <LogoLoader label="Cargando tus salidas…" /> : <LoadingScreen message="Cargando pantalla…" />}>
+    <Suspense fallback={<LogoLoader label={label} />}>
       {renderScreen(route, uid)}
     </Suspense>
   );

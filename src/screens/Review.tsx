@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase, type Bill, type Item, type Receipt } from "../lib/supabase";
+import { cachedTable, prefetchTable, type TableData } from "../lib/useTable";
 import { money } from "../lib/format";
 import { canSaveReview, isMissingReviewAmount } from "../lib/review";
 import { parseAmount } from "../../supabase/functions/parse-receipt/normalize.ts";
 import { go } from "../App";
-import { Brand } from "../components/Logo";
+import { LogoLoader } from "../components/LogoLoader";
 import { ModalSheet } from "../components/ModalSheet";
 
 type Row = { key: string; id?: string; kind: "item" | "discount"; name: string; qty: number; amount: string };
@@ -39,28 +40,33 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<{ trigger: HTMLButtonElement; itemIds: string[] } | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      const [b, rec, it] = await Promise.all([
-        supabase.from("bills").select("*").eq("id", billId).single(),
-        supabase.from("receipts").select("id, bill_id, status, split_mode, merchant, total, parse_ok").eq("bill_id", billId).order("created_at"),
-        supabase.from("items").select("*").eq("bill_id", billId).order("position"),
-      ]);
-      const err = b.error ?? rec.error ?? it.error;
-      if (err) { setError(err.message); setLoading(false); return; }
-      setBill(b.data as Bill);
-      const receipts = rec.data as Receipt[];
+  const touched = useRef(false);
+
+  // Lo que ya conocemos de la mesa se muestra de inmediato; lo que llega después no pisa lo que se está editando.
+  useLayoutEffect(() => {
+    let alive = true;
+    const show = ({ bill, receipts, items }: TableData) => {
+      setBill(bill);
       const current = (receiptId ? receipts.find((r) => r.id === receiptId) : receipts[0]) ?? null;
       setReceipt(current);
       setExtra(receipts.length > 0 && current !== receipts[0]);
       if (current?.split_mode === "equal") setEqual(true);
       setTitle(niceName(current?.merchant ?? null));
       setTotalText(current?.total != null ? String(current.total) : "");
-      const list = (it.data as Item[]).filter((i) => i.receipt_id === current?.id);
-      if (list.length) setRows(list.map(toRow));
+      const list = items.filter((i) => i.receipt_id === current?.id);
+      if (list.length) { setRows(list.map(toRow)); setEditing(null); }
       else { const k = newKey(); setRows([{ key: k, kind: "item", name: "", qty: 1, amount: "" }]); setEditing(k); }
       setLoading(false);
-    })();
+    };
+    const known = cachedTable(billId);
+    if (known) show(known);
+    void prefetchTable(billId).then((error) => {
+      if (!alive) return;
+      if (error) { setError(error); setLoading(false); return; }
+      const fresh = cachedTable(billId)!;
+      if (!touched.current && JSON.stringify(fresh) !== JSON.stringify(known)) show(fresh);
+    });
+    return () => { alive = false; };
   }, [billId, receiptId]);
 
   const currency = bill?.currency ?? "CLP";
@@ -121,6 +127,7 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
         return;
       }
       if (error) throw new Error(error.message);
+      await prefetchTable(billId);
       go(receiptId ? `/b/${billId}` : `/b/${billId}/qr`);
     } catch (e) {
       setWarning(null);
@@ -129,12 +136,13 @@ export default function Review({ billId, receiptId, equal: startEqual }: { billI
     }
   }
 
-  if (loading) return <main className="app"><header className="topbar"><Brand /></header><div className="row muted"><span className="spinner" /> Cargando boleta…</div></main>;
+  if (loading) return <LogoLoader label="Cargando boleta…" />;
 
   const read = receipt?.parse_ok != null;
   const fromMesa = receiptId !== undefined && receipt?.status === "open";
   return (
-    <main className="app" style={{ paddingTop: 16 }}>
+    <main className="app" style={{ paddingTop: 16 }}
+      onChangeCapture={() => { touched.current = true; }} onClickCapture={() => { touched.current = true; }}>
       <header className="step-top">
         <a href={fromMesa ? `#/b/${billId}` : `#/b/${billId}/boleta${receiptId ? `/${receiptId}` : ""}`} className="icon-44" aria-label={fromMesa ? "Volver a la mesa" : "Volver a la foto"}>{BACK}</a>
         <p className="eyebrow">{extra ? "Otra boleta" : "Paso 2 de 3"}</p>

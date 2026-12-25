@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase, type Bill, type Item, type Receipt } from "./supabase";
+import { prefetchTable } from "./useTable";
 import { computeSplit, type Claim, type Member } from "./split";
 
 export type Salida = {
@@ -88,7 +89,11 @@ export function useSalidas(uid: string) {
       }
 
       list.sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed"));
-      if (alive) { setSalidas(list); setStatus("loaded"); }
+      if (!alive) return;
+      setSalidas(list);
+      setStatus("loaded");
+      // Las mesas en curso se abren sin espera.
+      for (const s of list.filter((x) => x.status !== "closed").slice(0, 3)) void prefetchTable(s.billId);
     })();
     return () => { alive = false; };
   }, [uid, attempt]);
